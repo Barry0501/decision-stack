@@ -15,13 +15,14 @@ graph BT
   end
   subgraph L3["L3 Standards"]
     STD_API_012["STD-API-012<br/>Định dạng lỗi API"]
+    STD_API_013["STD-API-013<br/>Lỗi phân quyền không tiết lộ sự tồn tại của tài nguyên"]
     STD_UI_003["STD-UI-003<br/>Xác nhận thao tác phá hủy"]
   end
   subgraph L4["L4 Specs"]
     SPEC_ORD_004["SPEC-ORD-004<br/>Luồng duyệt đơn hàng"]
   end
   subgraph L5["L5 Local"]
-    LOC_ORD_021["LOC-ORD-021<br/>Đơn bị sửa trong lúc chờ duyệt"]
+    LOC_ORD_021["LOC-ORD-021<br/>Thông báo trên màn hình duyệt khi đơn bị sửa"]
     LOC_ORD_022["LOC-ORD-022<br/>Endpoint export cũ giữ định dạng lỗi cũ"]
   end
   LOC_ORD_021 --> SPEC_ORD_004
@@ -32,5 +33,7 @@ graph BT
   SPEC_ORD_004 --> STD_API_012
   STD_API_012 --> INV_002
   STD_API_012 --> PRN_001
+  STD_API_013 --> INV_002
+  STD_API_013 --> PRN_001
   STD_UI_003 --> PRN_001
 ```

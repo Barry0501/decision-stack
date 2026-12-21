@@ -26,3 +26,12 @@ rules:
 
 Mọi request truy cập dữ liệu đều đi qua lớp kiểm tra phân quyền. Không có
 đường tắt cho admin, job nội bộ hay môi trường test.
+
+Endpoint công khai có chủ đích (đăng nhập, health check) không trả dữ liệu cần
+phân quyền nên nằm ngoài invariant này, với điều kiện được đánh dấu tường minh
+bằng `x-public: true` trong file OpenAPI. Endpoint không đánh dấu mà thiếu yêu
+cầu xác thực là vi phạm.
+
+Giới hạn của check: `checks/L1/authz_never_bypassed.py` chỉ xác nhận mọi
+operation có khai yêu cầu xác thực. Nó chưa kiểm tra logic phân quyền bên trong
+từng handler.

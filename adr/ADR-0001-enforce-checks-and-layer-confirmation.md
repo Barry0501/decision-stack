@@ -20,12 +20,23 @@ trên dữ liệu mẫu.
 
 ## Quyết định
 
-Không đổi nội dung hay ý nghĩa của rule nào. Chỉ bổ sung metadata:
+Không đổi giá trị hay ý nghĩa của rule nào.
+
+Bổ sung metadata:
 
 - INV-001, INV-002: thêm `check` cho rule (`checks/L1/no_negative_balance.py`,
   `checks/L1/authz_never_bypassed.py`), thêm `date`, `reversibility`, `rubric`
   và `layer_confirmed_by`.
 - PRN-001: thêm `date`, `rubric` và `layer_confirmed_by`.
+
+Làm rõ phần mô tả, sau một lượt soát bằng `/review-decisions`:
+
+- INV-002: ghi vào quyết định ngoại lệ mà check vốn đã áp dụng, tức endpoint
+  công khai có chủ đích phải đánh dấu `x-public: true`, và ghi giới hạn của
+  check (chỉ xác nhận có khai xác thực, chưa kiểm tra logic phân quyền).
+- PRN-001: sửa đáp án rubric `machine_checkable` thành `true` cho đúng với rule
+  `PRN-001.R1`, và ghi lại câu hỏi còn mở: có tách "mặc định từ chối" thành
+  một invariant L1 hay không. ADR này chưa quyết định câu hỏi đó.
 
 Giá trị `layer_confirmed_by` của cả ba đang ghi rõ là dữ liệu mẫu, chưa có
 người xác nhận thật.

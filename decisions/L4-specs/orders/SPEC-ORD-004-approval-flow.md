@@ -22,9 +22,16 @@ rules:
   - id: SPEC-ORD-004.R2
     subject: orders.approval.self_approval
     modality: MUST_NOT
+  - id: SPEC-ORD-004.R3
+    subject: orders.approval.edit_while_submitted
+    modality: VALUE
+    value: quay về draft
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator.
 
 Đơn hàng đi qua các trạng thái `draft -> submitted -> approved | rejected`.
 Chỉ role `manager` được duyệt, và người tạo đơn không được tự duyệt đơn của mình.
+
+Nếu đơn bị sửa khi đang ở trạng thái `submitted`, đơn quay về `draft`
+(`submitted -> draft`) và phải gửi duyệt lại.

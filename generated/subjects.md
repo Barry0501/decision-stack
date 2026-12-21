@@ -20,6 +20,7 @@ Xác thực, phân quyền, phiên đăng nhập, token.
 | --- | --- | --- | --- | --- |
 | `auth.authorization.bypass` | Việc truy cập dữ liệu mà không đi qua lớp kiểm tra phân quyền | tự do | `INV-002.R1` (L1) | `auth.authz.bypass`, `auth.permission.bypass` |
 | `auth.permission.default` | Kết quả phân quyền khi không có quyền nào được cấp tường minh | `deny`, `allow` | `PRN-001.R1` (L2) | `auth.default_permission`, `auth.authorization.default` |
+| `auth.resource.existence_disclosure` | Việc response cho biết một tài nguyên có tồn tại với người không có quyền xem nó | tự do | `STD-API-013.R1` (L3) | `auth.resource.enumeration`, `api.error.existence_leak` |
 
 ## `legal` (nhạy cảm)
 
@@ -42,6 +43,7 @@ Nghiệp vụ của module đơn hàng.
 | Subject | Điều chỉnh | Giá trị | Rule đang dùng | Không dùng tên |
 | --- | --- | --- | --- | --- |
 | `orders.approval.approver_role` | Role được phép duyệt đơn hàng | tự do | `SPEC-ORD-004.R1` (L4) | `orders.approval.role` |
+| `orders.approval.edit_while_submitted` | Trạng thái của đơn hàng sau khi bị sửa trong lúc đang chờ duyệt | tự do | `SPEC-ORD-004.R3` (L4) | `orders.approval.edit_pending`, `orders.state.edit_submitted` |
 | `orders.approval.self_approval` | Việc người tạo đơn tự duyệt đơn của chính mình | tự do | `SPEC-ORD-004.R2` (L4) | — |
 
 ## `pii` (nhạy cảm)
@@ -57,3 +59,4 @@ Hành vi giao diện dùng chung cho web console và mobile.
 | Subject | Điều chỉnh | Giá trị | Rule đang dùng | Không dùng tên |
 | --- | --- | --- | --- | --- |
 | `ui.destructive_action.confirmation` | Cách xác nhận trước một thao tác không hoàn tác được | tự do | `STD-UI-003.R1` (L3) | `ui.delete.confirmation`, `ui.destructive.confirm` |
+| `ui.destructive_action.warning` | Nội dung cảnh báo hiển thị trước một thao tác không hoàn tác được | tự do | `STD-UI-003.R2` (L3) | `ui.destructive_action.message` |

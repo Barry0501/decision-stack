@@ -19,6 +19,10 @@ rules:
     subject: ui.destructive_action.confirmation
     modality: MUST
     value: nhập tên đối tượng để xác nhận
+  - id: STD-UI-003.R2
+    subject: ui.destructive_action.warning
+    modality: MUST
+    value: nêu rõ thứ sẽ mất
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator.

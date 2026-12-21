@@ -24,5 +24,7 @@ rules:
 
 > Quyết định mẫu, dùng để chạy thử validator.
 
-Mọi API trả lỗi theo RFC 7807 (`application/problem+json`). Lỗi phân quyền
-không được tiết lộ sự tồn tại của tài nguyên mà người gọi không có quyền xem.
+Mọi API trả lỗi theo RFC 7807 (`application/problem+json`).
+
+Việc lỗi phân quyền không được tiết lộ sự tồn tại của tài nguyên là một yêu cầu
+riêng, xem `STD-API-013`.

@@ -19,7 +19,7 @@ rules:
   - id: LOC-ORD-022.R1
     subject: api.error.format
     modality: VALUE
-    value: legacy {code, message}
+    value: 'legacy {code, message}, chỉ tại GET /orders/export'
 ---
 
 > Quyết định mẫu, dùng để minh họa một rule lệch chuẩn có waiver.
@@ -27,3 +27,7 @@ rules:
 Endpoint `GET /orders/export` vẫn trả lỗi dạng `{code, message}` vì đối tác
 tích hợp chưa chuyển sang RFC 7807. Rule này mâu thuẫn với `STD-API-012.R1`,
 nên chỉ có hiệu lực nhờ waiver `WVR-2026-007` và hết hiệu lực cùng waiver đó.
+
+Ngoại lệ chỉ áp dụng cho đúng endpoint này. Mọi API khác của module đơn hàng
+vẫn theo `STD-API-012`. Scope của rule là cả module vì mô hình chưa có mức nhỏ
+hơn module, nên giới hạn được ghi trong `value` của rule và `reason` của waiver.
