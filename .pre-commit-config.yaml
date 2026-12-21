@@ -7,4 +7,11 @@ repos:
         language: python
         additional_dependencies: ["PyYAML>=6.0", "jsonschema>=4.18"]
         pass_filenames: false
-        files: ^(decisions/|schemas/|tools/)
+        files: ^(decisions/|waivers/|checks/|schemas/|tools/|decision-stack\.yml|subjects\.yml)
+      - id: decisions-generate
+        name: Kiểm tra generated/ đã cập nhật
+        entry: python tools/decisions_generate.py --check
+        language: python
+        additional_dependencies: ["PyYAML>=6.0", "jsonschema>=4.18"]
+        pass_filenames: false
+        files: ^(decisions/|waivers/|checks/|generated/|decision-stack\.yml|subjects\.yml)

@@ -3,15 +3,22 @@ id: STD-UI-003
 title: Xác nhận thao tác phá hủy
 layer: 3
 status: accepted
+date: 2026-03-10
 owners: [design-system]
 scope: [web-console, mobile]
 depends_on: [PRN-001]
 review_by: 2027-06-30
+rubric:
+  harmful_if_violated: false
+  machine_checkable: false
+  cross_module_guidance: false
+  shared_convention: true
+  single_module_behavior: false
 rules:
   - id: STD-UI-003.R1
     subject: ui.destructive_action.confirmation
     modality: MUST
-    value: "nhập tên đối tượng để xác nhận"
+    value: nhập tên đối tượng để xác nhận
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator.

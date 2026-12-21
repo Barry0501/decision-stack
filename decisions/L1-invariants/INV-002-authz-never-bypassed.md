@@ -3,13 +3,23 @@ id: INV-002
 title: Phân quyền không bao giờ bị bypass
 layer: 1
 status: accepted
+date: 2026-01-15
 owners: [architecture, security]
-scope: ["*"]
+scope: ['*']
 review_by: 2027-12-31
+reversibility: hard
+layer_confirmed_by: mẫu (chưa có người xác nhận thật)
+rubric:
+  harmful_if_violated: true
+  machine_checkable: true
+  cross_module_guidance: false
+  shared_convention: false
+  single_module_behavior: false
 rules:
   - id: INV-002.R1
     subject: auth.authorization.bypass
     modality: MUST_NOT
+    check: checks/L1/authz_never_bypassed.py
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator.

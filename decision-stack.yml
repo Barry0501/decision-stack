@@ -1,0 +1,28 @@
+# Cấu hình dùng chung cho các công cụ trong tools/.
+
+limits:
+  # Giữ L1 thật ít. Vượt số này thì validator báo lỗi L1_LIMIT.
+  max_l1_decisions: 12
+
+# Chủ đề nhạy cảm được khai trong subjects.yml (namespaces.<tên>.sensitive).
+
+# Lĩnh vực cắt ngang: một quyết định có scope là lĩnh vực sẽ áp dụng cho mọi
+# module có lĩnh vực đó.
+domains: [api, web-console, mobile]
+
+# Module và các lĩnh vực mà module đó có. Mỗi module được sinh một file
+# generated/effective-rules/<module>.md.
+modules:
+  orders: [api, web-console, mobile]
+
+# Rule ở các layer này phải có bằng chứng kiểm chứng trên code: trường `check`,
+# hoặc một test trong repo code gắn annotation `@rule <ID>`.
+# tools/run_checks.py báo lỗi CHƯA PHỦ cho rule thiếu cả hai.
+coverage:
+  required_layers: [1, 2, 3, 4]
+
+# Quy trình sửa layer thấp (tools/decisions_process.py).
+process:
+  protected_layers: [1, 2]
+  required_label: low-layer-change
+  adr_dir: adr

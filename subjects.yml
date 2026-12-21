@@ -1,0 +1,62 @@
+# Danh mục subject dùng chung cho mọi rule.
+#
+# Một rule chỉ được dùng subject có trong file này. Nhờ vậy hai rule nói về
+# cùng một thứ luôn mang cùng một tên, và validator mới phát hiện được xung đột.
+#
+# Thêm subject mới: thêm vào đây trong cùng PR với quyết định dùng nó.
+# Trước khi thêm, tìm trong generated/subjects.md xem đã có tên nào tương đương.
+
+# Namespace là đoạn đầu của subject. `sensitive: true` nghĩa là quyết định chạm
+# vào namespace này mà không nằm ở L1 thì phải có người xác nhận layer.
+namespaces:
+  money:
+    description: Tiền, số dư, giao dịch, hóa đơn
+    sensitive: true
+  auth:
+    description: Xác thực, phân quyền, phiên đăng nhập, token
+    sensitive: true
+  pii:
+    description: Dữ liệu cá nhân của người dùng
+    sensitive: true
+  legal:
+    description: Nghĩa vụ pháp lý và tuân thủ
+    sensitive: true
+  api:
+    description: Hợp đồng API giữa các hệ thống
+  ui:
+    description: Hành vi giao diện dùng chung cho web console và mobile
+  orders:
+    description: Nghiệp vụ của module đơn hàng
+
+# Mỗi subject:
+#   description  subject này điều chỉnh cái gì (bắt buộc)
+#   aliases      tên dễ bị viết nhầm; rule dùng alias bị báo lỗi và chỉ sang tên chuẩn
+#   values       nếu có, rule chỉ được dùng một trong các giá trị này
+subjects:
+  money.balance.minimum:
+    description: Giá trị nhỏ nhất cho phép của số dư tài khoản
+    aliases: [money.balance.min, money.account.min_balance]
+
+  auth.authorization.bypass:
+    description: Việc truy cập dữ liệu mà không đi qua lớp kiểm tra phân quyền
+    aliases: [auth.authz.bypass, auth.permission.bypass]
+
+  auth.permission.default:
+    description: Kết quả phân quyền khi không có quyền nào được cấp tường minh
+    aliases: [auth.default_permission, auth.authorization.default]
+    values: [deny, allow]
+
+  api.error.format:
+    description: Định dạng thân response khi API trả lỗi 4xx hoặc 5xx
+    aliases: [api.errors.format, api.error.schema, api.error_format]
+
+  ui.destructive_action.confirmation:
+    description: Cách xác nhận trước một thao tác không hoàn tác được
+    aliases: [ui.delete.confirmation, ui.destructive.confirm]
+
+  orders.approval.approver_role:
+    description: Role được phép duyệt đơn hàng
+    aliases: [orders.approval.role]
+
+  orders.approval.self_approval:
+    description: Việc người tạo đơn tự duyệt đơn của chính mình

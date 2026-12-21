@@ -3,10 +3,17 @@ id: SPEC-ORD-004
 title: Luồng duyệt đơn hàng
 layer: 4
 status: accepted
+date: 2026-05-20
 owners: [orders-team]
 scope: [orders]
 depends_on: [INV-002, STD-API-012]
 review_by: 2027-03-31
+rubric:
+  harmful_if_violated: false
+  machine_checkable: false
+  cross_module_guidance: false
+  shared_convention: false
+  single_module_behavior: true
 rules:
   - id: SPEC-ORD-004.R1
     subject: orders.approval.approver_role
