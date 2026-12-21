@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://decision-stack.local/schemas/decision.schema.json",
+  "title": "Decision front matter",
+  "description": "Front matter YAML của một file quyết định trong decisions/. Các kiểm tra liên file (layer khớp thư mục, ID trùng, depends_on) do tools/decisions_validate.py thực hiện.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "layer", "status", "owners", "scope"],
+  "properties": {
+    "id": {
+      "description": "Mã quyết định. Tiền tố phải khớp layer: INV=L1, PRN=L2, STD=L3, SPEC=L4, LOC=L5.",
+      "type": "string",
+      "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "layer": {
+      "description": "1 = Invariants (thắng mọi layer), 5 = Local decisions. Phải khớp thư mục chứa file.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "status": {
+      "enum": ["draft", "accepted", "superseded", "deprecated"]
+    },
+    "superseded_by": {
+      "description": "ID quyết định thay thế. Bắt buộc khi status = superseded.",
+      "$ref": "#/$defs/decisionId"
+    },
+    "owners": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "scope": {
+      "description": "Các module hoặc lĩnh vực bị ảnh hưởng. Dùng \"*\" cho toàn hệ thống.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(\\*|[a-z][a-z0-9-]*)$" }
+    },
+    "depends_on": {
+      "description": "Các quyết định ở layer thấp hơn hoặc bằng mà quyết định này dựa vào.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/decisionId" }
+    },
+    "review_by": {
+      "description": "Hạn xem xét lại, định dạng YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "layer": { "minimum": 2 } },
+        "required": ["layer"]
+      },
+      "then": {
+        "required": ["depends_on"],
+        "properties": { "depends_on": { "minItems": 1 } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "superseded" } },
+        "required": ["status"]
+      },
+      "then": { "required": ["superseded_by"] }
+    }
+  ],
+  "$defs": {
+    "decisionId": {
+      "type": "string",
+      "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}$"
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subject", "modality"],
+      "properties": {
+        "id": {
+          "description": "<ID quyết định>.R<số>, ví dụ STD-API-012.R1.",
+          "type": "string",
+          "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}\\.R[0-9]+$"
+        },
+        "subject": {
+          "description": "Đối tượng bị điều chỉnh, dạng chấm phân cấp, ví dụ api.error.format.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+        },
+        "modality": {
+          "enum": ["MUST", "MUST_NOT", "SHOULD", "VALUE"]
+        },
+        "value": {
+          "type": ["string", "number", "boolean"]
+        },
+        "check": {
+          "description": "Đường dẫn tới cách kiểm chứng tự động trong checks/. Chưa bị cưỡng chế ở bước 1.",
+          "type": "string",
+          "pattern": "^checks/"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "modality": { "const": "VALUE" } },
+            "required": ["modality"]
+          },
+          "then": { "required": ["value"] }
+        }
+      ]
+    }
+  }
+}
