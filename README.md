@@ -28,6 +28,7 @@ decision-stack.yml                       module, lĩnh vực, giới hạn
 subjects.yml                             danh mục subject dùng chung, chủ đề nhạy cảm
 tools/                                   các công cụ bên dưới
 CODEOWNERS                               ai duyệt phần nào
+.claude/commands/review-decisions.md     lệnh soát bằng Claude Code
 ```
 
 ## Công cụ
@@ -240,6 +241,28 @@ python tools/decisions_classify.py --llm --all
 
 Cần đăng nhập API trước (`ant auth login`, hoặc đặt `ANTHROPIC_API_KEY`). Trong
 CI, bước này chỉ chạy khi repo có secret `ANTHROPIC_API_KEY` và không chặn merge.
+
+### Soát bằng Claude Code, không cần API key
+
+Trong một session Claude Code mở tại repo này, gõ:
+
+```text
+/review-decisions
+```
+
+Lệnh này (định nghĩa ở `.claude/commands/review-decisions.md`) soát các quyết
+định thay đổi trên nhánh hiện tại ở ba chỗ mà công cụ tự động không bắt được:
+layer có đúng với nội dung không, mâu thuẫn nằm trong văn xuôi, và subject
+trùng nghĩa dưới tên khác. Kết quả là nhận xét tham khảo cho người duyệt.
+
+| Cách gọi | Phạm vi |
+| --- | --- |
+| `/review-decisions` | Quyết định thay đổi so với `origin/main` |
+| `/review-decisions all` | Mọi quyết định đang `draft` hoặc `accepted` |
+| `/review-decisions SPEC-ORD-004` | Chỉ các ID nêu ra |
+| thêm `--comment` | Đăng báo cáo thành comment lên PR của nhánh |
+
+Lệnh không tự chạy trên PR; phải có người gọi.
 
 ## Điểm kích hoạt
 
