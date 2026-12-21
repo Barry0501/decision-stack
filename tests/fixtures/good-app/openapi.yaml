@@ -1,0 +1,28 @@
+# Fixture đạt chuẩn, dùng để chạy thử các check.
+# @rule STD-API-012.R1
+openapi: 3.0.3
+info: {title: Orders API, version: 1.0.0}
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      x-public: true
+      security: []
+      responses:
+        "200": {description: OK}
+  /orders/{id}:
+    get:
+      responses:
+        "200": {description: OK}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  responses:
+    Problem:
+      description: Lỗi theo RFC 7807
+      content:
+        application/problem+json:
+          schema: {type: object}

@@ -1,0 +1,8 @@
+# Waiver mẫu. Khi hết hạn, validator báo SHADOWED cho LOC-ORD-022.R1.
+id: WVR-2026-007
+target_rule: STD-API-012.R1        # rule được miễn áp dụng
+granted_to: LOC-ORD-022.R1         # bên được phép lệch: rule, quyết định hoặc module
+reason: Chỉ cho endpoint GET /orders/export. Đối tác tích hợp export chưa chuyển sang RFC 7807, cần thêm thời gian chuyển đổi.
+approver: mẫu (chưa có người duyệt thật)
+approved_on: 2026-11-30
+expires: 2027-06-30

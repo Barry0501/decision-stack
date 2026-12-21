@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Kiểm tra cấu trúc của kho quyết định (bước 1 trong lộ trình).
+"""Kiểm tra kho quyết định: cấu trúc, waiver, check và xung đột giữa các rule.
 
-Các kiểm tra:
+Cấu trúc
   FRONTMATTER   file có front matter YAML hợp lệ
   SCHEMA        front matter đúng schemas/decision.schema.json
   LOCATION      file nằm trong một thư mục layer đã biết
@@ -10,22 +10,43 @@ Các kiểm tra:
   FILENAME      tên file bắt đầu bằng ID
   ID_DUPLICATE  ID quyết định không trùng nhau
   RULE_ID       ID rule có dạng <ID quyết định>.R<n> và không trùng
-  DEP_UNKNOWN   depends_on trỏ tới ID tồn tại
-  DEP_SELF      quyết định không tự phụ thuộc chính nó
-  DEP_LAYER     depends_on chỉ trỏ tới layer thấp hơn hoặc bằng
-  DEP_SUPERSEDED  depends_on không trỏ tới quyết định đã superseded
-  DEP_CYCLE     đồ thị depends_on không có vòng
-  SUPERSEDED_BY superseded_by trỏ tới ID tồn tại, khác chính nó
+  SCOPE_UNKNOWN scope là "*", một module hoặc một lĩnh vực trong decision-stack.yml
+  DATE          ngày tháng là ngày có thật
+Danh mục subject (subjects.yml, nếu có)
+  SUBJECTS_SCHEMA  danh mục đúng schemas/subjects.schema.json
+  SUBJECT_CATALOG  namespace đã khai, alias không trùng tên chuẩn hay alias khác
+  SUBJECT_UNKNOWN  rule chỉ dùng subject có trong danh mục
+  SUBJECT_ALIAS    rule dùng tên chuẩn, không dùng alias
+  SUBJECT_VALUE    giá trị của rule nằm trong `values` của subject
+Phụ thuộc
+  DEP_UNKNOWN, DEP_SELF, DEP_LAYER, DEP_SUPERSEDED, DEP_CYCLE, SUPERSEDED_BY
+Check
+  CHECK_MISSING file trong trường check tồn tại
+  L1_NO_RULES   mỗi invariant có ít nhất một rule
+  L1_CHECK      mỗi rule L1 có check
+  L1_LIMIT      số invariant không vượt limits.max_l1_decisions
+  CHECK_ORPHAN  (cảnh báo) file trong checks/ không gắn rule nào
+Waiver
+  WAIVER_SCHEMA, WAIVER_ID, WAIVER_TARGET, WAIVER_GRANTEE
+  WAIVER_L1     không có waiver cho rule L1
+  WAIVER_EXPIRED (cảnh báo, lỗi khi --strict-dates) waiver đã hết hạn
+Xung đột
+  SHADOWED      rule layer cao mâu thuẫn rule layer thấp, không có waiver còn hạn
+  CONFLICT_UNRESOLVED  hai rule cùng layer mâu thuẫn, tie-breaker không giải được
+  OVERRIDDEN    (cảnh báo) rule thua trong cùng layer do tie-breaker
+Thời hạn
+  REVIEW_OVERDUE (cảnh báo, lỗi khi --strict-dates) review_by đã qua
 
 Cách dùng:
-  python tools/decisions_validate.py [--root .] [--format text|github]
-Mã thoát: 0 nếu hợp lệ, 1 nếu có lỗi, 2 nếu không chạy được.
+  python tools/decisions_validate.py [--root .] [--format text|github] [--strict-dates]
+Mã thoát: 0 nếu không có lỗi, 1 nếu có lỗi, 2 nếu không chạy được.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import json
 import os
 import sys
@@ -42,7 +63,16 @@ LAYER_DIRS = {
     "L4-specs": 4,
     "L5-local": 5,
 }
+LAYER_NAMES = {1: "Invariants", 2: "Principles", 3: "Standards", 4: "Specs", 5: "Local"}
 LAYER_PREFIX = {1: "INV", 2: "PRN", 3: "STD", 4: "SPEC", 5: "LOC"}
+LIVE_STATUSES = ("draft", "accepted")
+CONFIG_FILE = "decision-stack.yml"
+SUBJECTS_FILE = "subjects.yml"
+
+
+# --------------------------------------------------------------------------
+# Mô hình dữ liệu
+# --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -50,6 +80,79 @@ class Problem:
     path: str
     code: str
     message: str
+    severity: str = "error"  # error | warning
+
+
+@dataclass
+class Config:
+    max_l1_decisions: int = 12
+    sensitive_subjects: tuple[str, ...] = ("money", "auth", "pii", "legal")
+    domains: tuple[str, ...] = ()
+    modules: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    protected_layers: tuple[int, ...] = (1, 2)
+    required_label: str = "low-layer-change"
+    adr_dir: str = "adr"
+    # Rule ở các layer này phải có bằng chứng trên code: `check` hoặc test gắn @rule.
+    coverage_layers: tuple[int, ...] = (1, 2, 3, 4)
+
+    @property
+    def has_registry(self) -> bool:
+        return bool(self.modules or self.domains)
+
+    def module_pairs(self, module: str) -> frozenset:
+        return frozenset({(module, "")} | {(module, d) for d in self.modules.get(module, ())})
+
+    def expand_scope(self, scope: list[str]):
+        """Đổi scope thành tập cặp (module, lĩnh vực). None nghĩa là toàn hệ thống."""
+        if "*" in scope:
+            return None
+        pairs: set[tuple[str, str]] = set()
+        for tag in scope:
+            if tag in self.modules:
+                pairs |= self.module_pairs(tag)
+            elif tag in self.domains:
+                users = {(m, tag) for m, ds in self.modules.items() if tag in ds}
+                pairs |= users or {("", tag)}
+            else:
+                pairs.add(("?", tag))
+        return frozenset(pairs)
+
+    def modules_covered(self, scope: list[str]) -> list[str]:
+        expanded = self.expand_scope(scope)
+        return sorted(
+            m for m in self.modules if expanded is None or expanded & self.module_pairs(m)
+        )
+
+
+def scopes_overlap(a, b) -> bool:
+    return a is None or b is None or bool(a & b)
+
+
+def scope_narrower(a, b) -> bool:
+    """a hẹp hơn hẳn b."""
+    if a is None:
+        return False
+    return b is None or a < b
+
+
+@dataclass
+class Rule:
+    id: str
+    subject: str
+    modality: str
+    value: object
+    check: str | None
+    decision: "Decision"
+
+    @property
+    def layer(self) -> int | None:
+        return self.decision.layer
+
+    def describe(self) -> str:
+        text = self.modality
+        if self.value is not None:
+            text += f" {self.value!r}"
+        return text
 
 
 @dataclass
@@ -57,7 +160,9 @@ class Decision:
     path: str  # đường dẫn tương đối so với root, dùng "/"
     dir_layer: int | None
     meta: dict
+    body: str = ""
     schema_ok: bool = False
+    rules: list[Rule] = field(default_factory=list)
 
     @property
     def id(self) -> str | None:
@@ -73,6 +178,21 @@ class Decision:
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
     @property
+    def status(self) -> str | None:
+        value = self.meta.get("status")
+        return value if isinstance(value, str) else None
+
+    @property
+    def title(self) -> str:
+        value = self.meta.get("title")
+        return value if isinstance(value, str) else ""
+
+    @property
+    def scope(self) -> list[str]:
+        value = self.meta.get("scope")
+        return [s for s in value if isinstance(s, str)] if isinstance(value, list) else []
+
+    @property
     def depends_on(self) -> list[str]:
         value = self.meta.get("depends_on")
         if not isinstance(value, list):
@@ -81,12 +201,97 @@ class Decision:
 
 
 @dataclass
-class Report:
-    decisions: list[Decision] = field(default_factory=list)
-    problems: list[Problem] = field(default_factory=list)
+class Waiver:
+    path: str
+    meta: dict
+    expires: dt.date | None = None
+    valid: bool = False  # đúng schema, target và grantee hợp lệ
 
-    def add(self, path: str, code: str, message: str) -> None:
-        self.problems.append(Problem(path, code, message))
+    @property
+    def id(self) -> str | None:
+        value = self.meta.get("id")
+        return value if isinstance(value, str) else None
+
+    @property
+    def target_rule(self) -> str | None:
+        return self.meta.get("target_rule")
+
+    @property
+    def granted_to(self) -> str | None:
+        return self.meta.get("granted_to")
+
+    def active(self, today: dt.date) -> bool:
+        return self.valid and self.expires is not None and self.expires >= today
+
+
+@dataclass
+class Resolution:
+    """Kết quả phân xử một cặp rule mâu thuẫn."""
+
+    winner: Rule
+    loser: Rule
+    kind: str  # shadowed | waived | specific | newer | unresolved
+    waiver: Waiver | None = None
+
+
+@dataclass
+class Report:
+    root: Path
+    config: Config
+    today: dt.date
+    decisions: list[Decision] = field(default_factory=list)
+    waivers: list[Waiver] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
+    resolutions: list[Resolution] = field(default_factory=list)
+    index: dict[str, Decision] = field(default_factory=dict)
+    rules: dict[str, Rule] = field(default_factory=dict)
+    # Danh mục subject: {tên chuẩn: mô tả, aliases, values}. None nếu repo chưa có subjects.yml.
+    subjects: dict[str, dict] | None = None
+    namespaces: dict[str, dict] = field(default_factory=dict)
+
+    def add(self, path: str, code: str, message: str, severity: str = "error") -> None:
+        self.problems.append(Problem(path, code, message, severity))
+
+    @property
+    def errors(self) -> list[Problem]:
+        return [p for p in self.problems if p.severity == "error"]
+
+    @property
+    def warnings(self) -> list[Problem]:
+        return [p for p in self.problems if p.severity == "warning"]
+
+    def effective_rules(self) -> list[Rule]:
+        """Rule của các quyết định đang có hiệu lực (status accepted)."""
+        return [r for r in self.rules.values() if r.decision.status == "accepted"]
+
+    def overridden_rule_ids(self) -> set[str]:
+        """Rule đã thua một rule khác và không được waiver cứu."""
+        return {
+            res.loser.id
+            for res in self.resolutions
+            if res.kind in ("shadowed", "specific", "newer")
+        }
+
+    def active_waivers(self) -> list[Waiver]:
+        return [w for w in self.waivers if w.active(self.today)]
+
+    def check_files(self) -> list[str]:
+        """Các file check có thể gắn vào rule, đường dẫn tương đối so với root."""
+        base = self.root / "checks"
+        if not base.is_dir():
+            return []
+        found = []
+        for file in sorted(base.rglob("*")):
+            rel = file.relative_to(base)
+            hidden = any(p.startswith((".", "_")) for p in rel.parts)
+            if file.is_file() and not hidden and not file.name.lower().startswith("readme"):
+                found.append(file.relative_to(self.root).as_posix())
+        return found
+
+
+# --------------------------------------------------------------------------
+# Đọc file
+# --------------------------------------------------------------------------
 
 
 def _plain(value):
@@ -100,8 +305,17 @@ def _plain(value):
     return value
 
 
-def parse_front_matter(text: str) -> dict:
-    """Trả về front matter dạng dict. Ném ValueError nếu thiếu hoặc hỏng."""
+def parse_date(value) -> dt.date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def parse_front_matter(text: str) -> tuple[dict, str]:
+    """Trả về (front matter, phần thân). Ném ValueError nếu thiếu hoặc hỏng."""
     lines = text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         raise ValueError("thiếu front matter: dòng đầu tiên phải là '---'")
@@ -116,17 +330,47 @@ def parse_front_matter(text: str) -> dict:
         raise ValueError(f"YAML không hợp lệ: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("front matter phải là một mapping YAML")
-    return _plain(data)
+    return _plain(data), "\n".join(lines[end + 1:]).strip()
+
+
+def load_config(root: Path) -> Config:
+    file = root / CONFIG_FILE
+    if not file.is_file():
+        return Config()
+    data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{CONFIG_FILE} phải là một mapping YAML")
+    default = Config()
+    limits = data.get("limits") or {}
+    process = data.get("process") or {}
+    coverage = data.get("coverage") or {}
+    modules = data.get("modules") or {}
+    return Config(
+        max_l1_decisions=int(limits.get("max_l1_decisions", default.max_l1_decisions)),
+        sensitive_subjects=tuple(data.get("sensitive_subjects", default.sensitive_subjects)),
+        domains=tuple(data.get("domains") or ()),
+        modules={str(m): tuple(ds or ()) for m, ds in modules.items()},
+        protected_layers=tuple(process.get("protected_layers", default.protected_layers)),
+        required_label=str(process.get("required_label", default.required_label)),
+        adr_dir=str(process.get("adr_dir", default.adr_dir)).strip("/"),
+        coverage_layers=tuple(coverage.get("required_layers", default.coverage_layers)),
+    )
 
 
 def _schema_path(error) -> str:
     return ".".join(str(p) for p in error.absolute_path) or "(gốc)"
 
 
-def load_decisions(root: Path, validator: Draft202012Validator, report: Report) -> None:
-    decisions_dir = root / "decisions"
+def _load_schema(root: Path, name: str) -> Draft202012Validator:
+    schema = json.loads((root / "schemas" / name).read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+def load_decisions(report: Report, validator: Draft202012Validator) -> None:
+    decisions_dir = report.root / "decisions"
     for file in sorted(decisions_dir.rglob("*.md")):
-        rel = file.relative_to(root).as_posix()
+        rel = file.relative_to(report.root).as_posix()
         top = file.relative_to(decisions_dir).parts[0]
         dir_layer = LAYER_DIRS.get(top)
         if dir_layer is None:
@@ -136,21 +380,47 @@ def load_decisions(root: Path, validator: Draft202012Validator, report: Report) 
                 "file phải nằm trong một thư mục layer: " + ", ".join(LAYER_DIRS),
             )
         try:
-            meta = parse_front_matter(file.read_text(encoding="utf-8"))
+            meta, body = parse_front_matter(file.read_text(encoding="utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             report.add(rel, "FRONTMATTER", str(exc))
             continue
 
-        decision = Decision(path=rel, dir_layer=dir_layer, meta=meta)
+        decision = Decision(path=rel, dir_layer=dir_layer, meta=meta, body=body)
         errors = sorted(validator.iter_errors(meta), key=lambda e: list(e.absolute_path))
         for error in errors:
             report.add(rel, "SCHEMA", f"{_schema_path(error)}: {error.message}")
         decision.schema_ok = not errors
+        for key in ("review_by", "date"):
+            if isinstance(meta.get(key), str) and parse_date(meta[key]) is None:
+                report.add(rel, "DATE", f"{key}: '{meta[key]}' không phải ngày hợp lệ")
+
+        raw_rules = meta.get("rules")
+        for raw in raw_rules if isinstance(raw_rules, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            if all(isinstance(raw.get(k), str) for k in ("id", "subject", "modality")):
+                check = raw.get("check")
+                decision.rules.append(
+                    Rule(
+                        id=raw["id"],
+                        subject=raw["subject"],
+                        modality=raw["modality"],
+                        value=raw.get("value"),
+                        check=check if isinstance(check, str) else None,
+                        decision=decision,
+                    )
+                )
         report.decisions.append(decision)
+
+
+# --------------------------------------------------------------------------
+# Kiểm tra cấu trúc và phụ thuộc
+# --------------------------------------------------------------------------
 
 
 def check_local(report: Report) -> None:
     """Kiểm tra trong phạm vi từng file."""
+    cfg = report.config
     for d in report.decisions:
         declared = d.meta.get("layer")
         if d.dir_layer is not None and isinstance(declared, int) and declared != d.dir_layer:
@@ -159,6 +429,14 @@ def check_local(report: Report) -> None:
                 "LAYER",
                 f"front matter khai layer {declared} nhưng file nằm trong thư mục L{d.dir_layer}",
             )
+        if cfg.has_registry:
+            for tag in d.scope:
+                if tag != "*" and tag not in cfg.modules and tag not in cfg.domains:
+                    report.add(
+                        d.path,
+                        "SCOPE_UNKNOWN",
+                        f"scope '{tag}' chưa được khai trong {CONFIG_FILE} (modules hoặc domains)",
+                    )
         if d.id is None:
             continue
         if d.layer is not None:
@@ -173,36 +451,31 @@ def check_local(report: Report) -> None:
         if name != f"{d.id}.md" and not name.startswith(f"{d.id}-"):
             report.add(d.path, "FILENAME", f"tên file phải bắt đầu bằng ID '{d.id}'")
 
-        rules = d.meta.get("rules")
         seen: set[str] = set()
-        for rule in rules if isinstance(rules, list) else []:
-            rule_id = rule.get("id") if isinstance(rule, dict) else None
-            if not isinstance(rule_id, str):
-                continue
-            if not rule_id.startswith(f"{d.id}.R"):
-                report.add(
-                    d.path, "RULE_ID", f"rule '{rule_id}' phải có dạng '{d.id}.R<số>'"
-                )
-            if rule_id in seen:
-                report.add(d.path, "RULE_ID", f"rule '{rule_id}' bị trùng trong file")
-            seen.add(rule_id)
+        for rule in d.rules:
+            if not rule.id.startswith(f"{d.id}.R"):
+                report.add(d.path, "RULE_ID", f"rule '{rule.id}' phải có dạng '{d.id}.R<số>'")
+            if rule.id in seen:
+                report.add(d.path, "RULE_ID", f"rule '{rule.id}' bị trùng trong file")
+            seen.add(rule.id)
 
 
-def index_by_id(report: Report) -> dict[str, Decision]:
-    index: dict[str, Decision] = {}
+def build_index(report: Report) -> None:
     for d in report.decisions:
         if d.id is None:
             continue
-        if d.id in index:
+        if d.id in report.index:
             report.add(
-                d.path, "ID_DUPLICATE", f"ID '{d.id}' đã được dùng ở {index[d.id].path}"
+                d.path, "ID_DUPLICATE", f"ID '{d.id}' đã được dùng ở {report.index[d.id].path}"
             )
             continue
-        index[d.id] = d
-    return index
+        report.index[d.id] = d
+        for rule in d.rules:
+            report.rules.setdefault(rule.id, rule)
 
 
-def check_dependencies(report: Report, index: dict[str, Decision]) -> None:
+def check_dependencies(report: Report) -> None:
+    index = report.index
     for d in report.decisions:
         if d.id is None:
             continue
@@ -221,7 +494,7 @@ def check_dependencies(report: Report, index: dict[str, Decision]) -> None:
                     f"L{d.layer} không được phụ thuộc '{dep_id}' ở L{dep.layer}: "
                     "chỉ được trỏ tới layer thấp hơn hoặc bằng",
                 )
-            if dep.meta.get("status") == "superseded":
+            if dep.status == "superseded":
                 successor = dep.meta.get("superseded_by")
                 hint = f", hãy trỏ sang '{successor}'" if isinstance(successor, str) else ""
                 report.add(
@@ -240,8 +513,9 @@ def check_dependencies(report: Report, index: dict[str, Decision]) -> None:
                 )
 
 
-def check_cycles(report: Report, index: dict[str, Decision]) -> None:
+def check_cycles(report: Report) -> None:
     """Vòng chỉ có thể xuất hiện trong cùng layer, nhưng vẫn làm đồ thị vô nghĩa."""
+    index = report.index
     WHITE, GREY, BLACK = 0, 1, 2
     color = {decision_id: WHITE for decision_id in index}
     reported: set[frozenset[str]] = set()
@@ -279,17 +553,352 @@ def check_cycles(report: Report, index: dict[str, Decision]) -> None:
                 stack.pop()
 
 
-def validate(root: Path) -> Report:
-    schema_file = root / "schemas" / "decision.schema.json"
-    schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    Draft202012Validator.check_schema(schema)
-    report = Report()
-    load_decisions(root, Draft202012Validator(schema), report)
+# --------------------------------------------------------------------------
+# Danh mục subject
+# --------------------------------------------------------------------------
+
+
+def load_subjects(report: Report) -> None:
+    file = report.root / SUBJECTS_FILE
+    if not file.is_file():
+        return
+    try:
+        data = yaml.safe_load(file.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        report.add(SUBJECTS_FILE, "SUBJECTS_SCHEMA", f"YAML không hợp lệ: {exc}")
+        report.subjects = {}
+        return
+    errors = sorted(
+        _load_schema(report.root, "subjects.schema.json").iter_errors(data),
+        key=lambda e: list(e.absolute_path),
+    )
+    for error in errors:
+        report.add(SUBJECTS_FILE, "SUBJECTS_SCHEMA", f"{_schema_path(error)}: {error.message}")
+    if errors:
+        report.subjects = {}
+        return
+
+    report.namespaces = data["namespaces"]
+    report.subjects = data["subjects"]
+    report.config.sensitive_subjects = tuple(
+        name for name, ns in report.namespaces.items() if ns.get("sensitive") is True
+    )
+    alias_owner: dict[str, str] = {}
+    for subject, entry in report.subjects.items():
+        namespace = subject.split(".")[0]
+        if namespace not in report.namespaces:
+            report.add(
+                SUBJECTS_FILE,
+                "SUBJECT_CATALOG",
+                f"subject '{subject}': namespace '{namespace}' chưa được khai trong namespaces",
+            )
+        for alias in entry.get("aliases", []):
+            if alias in report.subjects:
+                report.add(
+                    SUBJECTS_FILE,
+                    "SUBJECT_CATALOG",
+                    f"alias '{alias}' của '{subject}' trùng với một subject chuẩn",
+                )
+            elif alias in alias_owner:
+                report.add(
+                    SUBJECTS_FILE,
+                    "SUBJECT_CATALOG",
+                    f"alias '{alias}' được khai cho cả '{alias_owner[alias]}' và '{subject}'",
+                )
+            alias_owner.setdefault(alias, subject)
+
+
+def check_subjects(report: Report) -> None:
+    """Mọi rule dùng đúng tên chuẩn trong danh mục."""
+    if report.subjects is None:
+        return
+    catalog = report.subjects
+    aliases = {a: s for s, e in catalog.items() for a in e.get("aliases", [])}
+    for d in report.decisions:
+        for rule in d.rules:
+            entry = catalog.get(rule.subject)
+            if entry is None:
+                if rule.subject in aliases:
+                    report.add(
+                        d.path,
+                        "SUBJECT_ALIAS",
+                        f"rule '{rule.id}': '{rule.subject}' là alias, hãy dùng tên chuẩn "
+                        f"'{aliases[rule.subject]}'",
+                    )
+                    continue
+                near = difflib.get_close_matches(rule.subject, list(catalog) + list(aliases), n=3, cutoff=0.6)
+                near = list(dict.fromkeys(aliases.get(n, n) for n in near))
+                hint = (
+                    "Có phải ý bạn là: " + ", ".join(f"'{n}'" for n in near) + "? Nếu không, "
+                    if near
+                    else "Nếu đây là subject mới, "
+                )
+                report.add(
+                    d.path,
+                    "SUBJECT_UNKNOWN",
+                    f"rule '{rule.id}': subject '{rule.subject}' chưa có trong {SUBJECTS_FILE}. "
+                    f"{hint}thêm nó vào danh mục trong cùng PR",
+                )
+                continue
+            allowed = entry.get("values")
+            if allowed and rule.value is not None and _norm(rule.value) not in {_norm(v) for v in allowed}:
+                report.add(
+                    d.path,
+                    "SUBJECT_VALUE",
+                    f"rule '{rule.id}': giá trị {rule.value!r} không nằm trong các giá trị cho phép "
+                    f"của '{rule.subject}': " + ", ".join(repr(v) for v in allowed),
+                )
+
+
+# --------------------------------------------------------------------------
+# Check (bước 4)
+# --------------------------------------------------------------------------
+
+
+def check_checks(report: Report) -> None:
+    referenced: set[str] = set()
+    live_l1 = []
+    for d in report.decisions:
+        live = d.status in LIVE_STATUSES
+        if d.layer == 1 and live:
+            live_l1.append(d)
+            if not d.rules:
+                report.add(
+                    d.path,
+                    "L1_NO_RULES",
+                    "invariant phải có ít nhất một rule có cấu trúc để máy kiểm chứng được",
+                )
+        for rule in d.rules:
+            if rule.check is None:
+                if d.layer == 1 and live:
+                    report.add(
+                        d.path,
+                        "L1_CHECK",
+                        f"rule '{rule.id}' thuộc L1 nên bắt buộc có 'check' chạy được",
+                    )
+                continue
+            referenced.add(rule.check)
+            if not (report.root / rule.check).is_file():
+                report.add(
+                    d.path, "CHECK_MISSING", f"rule '{rule.id}': không tìm thấy file '{rule.check}'"
+                )
+
+    limit = report.config.max_l1_decisions
+    if len(live_l1) > limit:
+        report.add(
+            "decisions/L1-invariants",
+            "L1_LIMIT",
+            f"có {len(live_l1)} invariant, vượt giới hạn {limit} "
+            f"(limits.max_l1_decisions trong {CONFIG_FILE}). Giữ L1 thật ít và thật rõ.",
+        )
+    for check in report.check_files():
+        if check not in referenced:
+            report.add(check, "CHECK_ORPHAN", "check này không gắn với rule nào", "warning")
+
+
+# --------------------------------------------------------------------------
+# Waiver (bước 3)
+# --------------------------------------------------------------------------
+
+
+def load_waivers(report: Report, strict_dates: bool) -> None:
+    waivers_dir = report.root / "waivers"
+    if not waivers_dir.is_dir():
+        return
+    files = sorted(list(waivers_dir.glob("*.yml")) + list(waivers_dir.glob("*.yaml")))
+    if not files:
+        return
+    validator = _load_schema(report.root, "waiver.schema.json")
+    seen: dict[str, str] = {}
+    for file in files:
+        rel = file.relative_to(report.root).as_posix()
+        try:
+            data = yaml.safe_load(file.read_text(encoding="utf-8"))
+        except (yaml.YAMLError, UnicodeDecodeError) as exc:
+            report.add(rel, "WAIVER_SCHEMA", f"YAML không hợp lệ: {exc}")
+            continue
+        if not isinstance(data, dict):
+            report.add(rel, "WAIVER_SCHEMA", "waiver phải là một mapping YAML")
+            continue
+        waiver = Waiver(path=rel, meta=_plain(data))
+        report.waivers.append(waiver)
+        before = len(report.errors)
+        for error in sorted(validator.iter_errors(waiver.meta), key=lambda e: list(e.absolute_path)):
+            report.add(rel, "WAIVER_SCHEMA", f"{_schema_path(error)}: {error.message}")
+        if len(report.errors) > before:
+            continue
+
+        if waiver.id != file.stem:
+            report.add(rel, "WAIVER_ID", f"tên file phải là '{waiver.id}.yml'")
+        if waiver.id in seen:
+            report.add(rel, "WAIVER_ID", f"ID '{waiver.id}' đã được dùng ở {seen[waiver.id]}")
+        seen.setdefault(waiver.id, rel)
+
+        waiver.expires = parse_date(waiver.meta["expires"])
+        if waiver.expires is None:
+            report.add(rel, "DATE", f"expires: '{waiver.meta['expires']}' không phải ngày hợp lệ")
+
+        target = report.rules.get(waiver.target_rule)
+        if target is None:
+            report.add(rel, "WAIVER_TARGET", f"target_rule '{waiver.target_rule}' không tồn tại")
+        elif target.layer == 1:
+            report.add(
+                rel,
+                "WAIVER_L1",
+                f"'{waiver.target_rule}' là invariant L1: không có waiver cho L1",
+            )
+        grantee = waiver.granted_to
+        known = grantee in report.rules or grantee in report.index or grantee in report.config.modules
+        if not known:
+            report.add(
+                rel,
+                "WAIVER_GRANTEE",
+                f"granted_to '{grantee}' không phải ID rule, ID quyết định hay module đã khai",
+            )
+        waiver.valid = len(report.errors) == before
+        if waiver.valid and waiver.expires < report.today:
+            report.add(
+                rel,
+                "WAIVER_EXPIRED",
+                f"waiver hết hạn từ {waiver.expires.isoformat()}: gia hạn có người duyệt, "
+                "hoặc sửa phần lệch chuẩn rồi xóa waiver",
+                "error" if strict_dates else "warning",
+            )
+
+
+def find_waiver(report: Report, winner: Rule, loser: Rule) -> Waiver | None:
+    grantees = {loser.id, loser.decision.id}
+    for waiver in report.active_waivers():
+        if waiver.target_rule == winner.id and waiver.granted_to in grantees:
+            return waiver
+    return None
+
+
+# --------------------------------------------------------------------------
+# Xung đột (bước 5)
+# --------------------------------------------------------------------------
+
+
+def _norm(value) -> str | None:
+    return None if value is None else str(value).strip().casefold()
+
+
+def rules_conflict(a: Rule, b: Rule) -> bool:
+    """Hai rule cùng subject có mâu thuẫn chắc chắn không.
+
+    MUST, SHOULD, VALUE là yêu cầu; MUST_NOT là cấm. Chỉ báo khi chắc chắn:
+    hai yêu cầu có giá trị khác nhau, hoặc một bên cấm đúng thứ bên kia yêu cầu.
+    """
+    a_neg, b_neg = a.modality == "MUST_NOT", b.modality == "MUST_NOT"
+    va, vb = _norm(a.value), _norm(b.value)
+    if a_neg and b_neg:
+        return False
+    if not a_neg and not b_neg:
+        return va is not None and vb is not None and va != vb
+    forbidden, required = (va, vb) if a_neg else (vb, va)
+    return forbidden is None or forbidden == required
+
+
+def check_conflicts(report: Report) -> None:
+    cfg = report.config
+    by_subject: dict[str, list[Rule]] = {}
+    for rule in report.effective_rules():
+        if rule.layer is not None:
+            by_subject.setdefault(rule.subject, []).append(rule)
+
+    for subject in sorted(by_subject):
+        rules = sorted(by_subject[subject], key=lambda r: (r.layer, r.id))
+        for i, a in enumerate(rules):
+            for b in rules[i + 1:]:
+                scope_a = cfg.expand_scope(a.decision.scope)
+                scope_b = cfg.expand_scope(b.decision.scope)
+                if not scopes_overlap(scope_a, scope_b) or not rules_conflict(a, b):
+                    continue
+                if a.layer != b.layer:
+                    winner, loser = (a, b) if a.layer < b.layer else (b, a)
+                    waiver = find_waiver(report, winner, loser)
+                    if waiver is not None:
+                        report.resolutions.append(Resolution(winner, loser, "waived", waiver))
+                        continue
+                    report.resolutions.append(Resolution(winner, loser, "shadowed"))
+                    hint = (
+                        "không có waiver cho L1, phải sửa rule này"
+                        if winner.layer == 1
+                        else "sửa rule này hoặc xin waiver có thời hạn"
+                    )
+                    report.add(
+                        loser.decision.path,
+                        "SHADOWED",
+                        f"rule '{loser.id}' ({loser.describe()}) mâu thuẫn với '{winner.id}' "
+                        f"({winner.describe()}) ở L{winner.layer} về '{subject}'. "
+                        f"Layer thấp thắng: {hint}",
+                    )
+                    continue
+
+                winner = loser = None
+                kind = "unresolved"
+                if scope_narrower(scope_a, scope_b):
+                    winner, loser, kind = a, b, "specific"
+                elif scope_narrower(scope_b, scope_a):
+                    winner, loser, kind = b, a, "specific"
+                else:
+                    date_a = parse_date(a.decision.meta.get("date"))
+                    date_b = parse_date(b.decision.meta.get("date"))
+                    if date_a and date_b and date_a != date_b:
+                        winner, loser = (a, b) if date_a > date_b else (b, a)
+                        kind = "newer"
+                if winner is None:
+                    report.resolutions.append(Resolution(a, b, "unresolved"))
+                    report.add(
+                        b.decision.path,
+                        "CONFLICT_UNRESOLVED",
+                        f"rule '{b.id}' ({b.describe()}) mâu thuẫn với '{a.id}' ({a.describe()}) "
+                        f"cùng L{a.layer} về '{subject}'. Tie-breaker không giải được "
+                        "(scope không hẹp hơn, thiếu hoặc trùng 'date'): cần người quyết định",
+                    )
+                    continue
+                report.resolutions.append(Resolution(winner, loser, kind))
+                reason = "scope hẹp hơn" if kind == "specific" else "quyết định mới hơn"
+                report.add(
+                    loser.decision.path,
+                    "OVERRIDDEN",
+                    f"rule '{loser.id}' bị '{winner.id}' ghi đè về '{subject}' ({reason})",
+                    "warning",
+                )
+
+
+def check_review_dates(report: Report, strict_dates: bool) -> None:
+    for d in report.decisions:
+        due = parse_date(d.meta.get("review_by"))
+        if due is not None and d.status in LIVE_STATUSES and due < report.today:
+            report.add(
+                d.path,
+                "REVIEW_OVERDUE",
+                f"quá hạn xem xét lại từ {due.isoformat()}: xem lại rồi cập nhật review_by",
+                "error" if strict_dates else "warning",
+            )
+
+
+# --------------------------------------------------------------------------
+# Điểm vào
+# --------------------------------------------------------------------------
+
+
+def validate(root: Path, today: dt.date | None = None, strict_dates: bool = False) -> Report:
+    root = Path(root)
+    report = Report(root=root, config=load_config(root), today=today or dt.date.today())
+    load_decisions(report, _load_schema(root, "decision.schema.json"))
     check_local(report)
-    index = index_by_id(report)
-    check_dependencies(report, index)
-    check_cycles(report, index)
-    report.problems.sort(key=lambda p: (p.path, p.code, p.message))
+    build_index(report)
+    load_subjects(report)
+    check_subjects(report)
+    check_dependencies(report)
+    check_cycles(report)
+    check_checks(report)
+    load_waivers(report, strict_dates)
+    check_conflicts(report)
+    check_review_dates(report, strict_dates)
+    report.problems.sort(key=lambda p: (p.severity, p.path, p.code, p.message))
     return report
 
 
@@ -297,8 +906,16 @@ def _github_escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Kiểm tra cấu trúc kho quyết định.")
+def print_problems(problems: list[Problem], fmt: str) -> None:
+    for p in problems:
+        if fmt == "github":
+            print(f"::{p.severity} file={p.path},title={p.code}::{_github_escape(p.message)}")
+        else:
+            note = "cảnh báo: " if p.severity == "warning" else ""
+            print(f"{p.path}: [{p.code}] {note}{p.message}")
+
+
+def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--root",
         type=Path,
@@ -311,35 +928,60 @@ def main(argv: list[str] | None = None) -> int:
         default="github" if os.environ.get("GITHUB_ACTIONS") == "true" else "text",
         help="github: in annotation để GitHub hiện lỗi ngay trên file trong PR",
     )
-    args = parser.parse_args(argv)
-    root = args.root.resolve()
+    parser.add_argument(
+        "--today",
+        type=dt.date.fromisoformat,
+        default=None,
+        help="ngày dùng để xét hạn waiver và review_by (mặc định: hôm nay)",
+    )
 
+
+def load_or_exit(args) -> Report | None:
+    """Chạy validate cho các công cụ khác; in lỗi và trả None nếu không chạy được."""
+    root = args.root.resolve()
     if not (root / "decisions").is_dir():
         print(f"Không tìm thấy thư mục decisions/ trong {root}", file=sys.stderr)
-        return 2
+        return None
     try:
-        report = validate(root)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"Không đọc được schema: {exc}", file=sys.stderr)
+        return validate(root, today=args.today, strict_dates=getattr(args, "strict_dates", False))
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f"Không đọc được schema hoặc cấu hình: {exc}", file=sys.stderr)
+        return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Kiểm tra kho quyết định.")
+    add_common_arguments(parser)
+    parser.add_argument(
+        "--strict-dates",
+        action="store_true",
+        help="coi waiver hết hạn và review_by quá hạn là lỗi (dùng cho job hằng đêm)",
+    )
+    args = parser.parse_args(argv)
+    report = load_or_exit(args)
+    if report is None:
         return 2
 
-    for p in report.problems:
-        if args.format == "github":
-            print(f"::error file={p.path},title={p.code}::{_github_escape(p.message)}")
-        else:
-            print(f"{p.path}: [{p.code}] {p.message}")
-
+    print_problems(report.problems, args.format)
     count = len(report.decisions)
-    if report.problems:
-        files = len({p.path for p in report.problems})
-        print(f"\nLỗi: {len(report.problems)} vấn đề trong {files} file ({count} quyết định đã đọc).")
+    errors, warnings = report.errors, report.warnings
+    if errors:
+        files = len({p.path for p in errors})
+        print(
+            f"\nLỗi: {len(errors)} vấn đề trong {files} file, {len(warnings)} cảnh báo "
+            f"({count} quyết định đã đọc)."
+        )
         return 1
     per_layer = {n: 0 for n in LAYER_PREFIX}
     for d in report.decisions:
         if d.layer in per_layer:
             per_layer[d.layer] += 1
     summary = ", ".join(f"L{n}: {c}" for n, c in per_layer.items())
-    print(f"OK: {count} quyết định hợp lệ ({summary}).")
+    active = len(report.active_waivers())
+    print(
+        f"{chr(10) if warnings else ''}OK: {count} quyết định hợp lệ ({summary}), "
+        f"{active} waiver còn hạn, {len(warnings)} cảnh báo."
+    )
     return 0
 
 
