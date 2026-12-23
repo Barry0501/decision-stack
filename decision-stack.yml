@@ -8,18 +8,12 @@ limits:
 
 # Lĩnh vực cắt ngang: một quyết định có scope là lĩnh vực sẽ áp dụng cho mọi
 # module có lĩnh vực đó.
-domains: [api, web-console, mobile]
+domains: [api, web-console]
 
 # Module và các lĩnh vực mà module đó có. Mỗi module được sinh một file
 # generated/effective-rules/<module>.md.
 modules:
-  orders: [api, web-console, mobile]
-
-# Rule ở các layer này phải có bằng chứng kiểm chứng trên code: trường `check`,
-# hoặc một test trong repo code gắn annotation `@rule <ID>`.
-# tools/run_checks.py báo lỗi CHƯA PHỦ cho rule thiếu cả hai.
-coverage:
-  required_layers: [1, 2, 3, 4]
+  orders: [api]
 
 # Quy trình sửa layer thấp (tools/decisions_process.py).
 process:

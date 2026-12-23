@@ -112,7 +112,7 @@ def check_process(
 
 def git_changes(root: Path, base: str) -> list[tuple[str, str]]:
     result = subprocess.run(
-        ["git", "-C", str(root), "diff", "--name-status", "-M", f"{base}...HEAD"],
+        ["git", "-C", str(root), "diff", "--name-status", "-M", "--relative", f"{base}...HEAD"],
         capture_output=True,
         text=True,
     )

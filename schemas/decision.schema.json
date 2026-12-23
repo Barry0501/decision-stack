@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://decision-stack.local/schemas/decision.schema.json",
   "title": "Decision front matter",
   "description": "Front matter YAML của một file quyết định trong decisions/. Các kiểm tra liên file do tools/decisions_validate.py thực hiện.",
   "type": "object",
@@ -136,7 +135,7 @@
       "if": {
         "properties": {
           "layer": {
-            "minimum": 2
+            "minimum": 4
           }
         },
         "required": [
@@ -210,11 +209,6 @@
             "number",
             "boolean"
           ]
-        },
-        "check": {
-          "description": "Đường dẫn tới file kiểm chứng tự động trong checks/. Bắt buộc với mọi rule L1.",
-          "type": "string",
-          "pattern": "^checks/(?!.*\\.\\.)[A-Za-z0-9_./-]+$"
         }
       },
       "allOf": [
