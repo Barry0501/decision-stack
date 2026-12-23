@@ -4,10 +4,9 @@ title: "Product: danh mục, giá, VAT và hoa hồng"
 layer: 4
 status: accepted
 date: 2026-12-23
-owners: [product-team]
+owners: [Barry0501]
 scope: [product]
-depends_on: [INV-002, STD-DATA-001, STD-DATA-002, STD-DATA-003, STD-DATA-004, STD-API-014, STD-UI-003, STD-API-013, STD-ORD-001]
-review_by: 2027-06-30
+depends_on: [STD-DATA-001, STD-DATA-002, STD-DATA-003, STD-DATA-004, STD-API-014, STD-ORD-001]
 layer_confirmed_by: Tung Duong
 rubric:
   harmful_if_violated: false
@@ -32,17 +31,13 @@ rules:
     subject: product.deletion.mode
     modality: VALUE
     value: xoá mềm
-  - id: SPEC-PRD-001.R6
-    subject: money.amount.unit
-    modality: VALUE
-    value: giá tối thiểu được lẻ, tối đa 2 số thập phân
 ---
 
 # Product: spec yêu cầu (trước khi code)
 
 - Ngày viết: 2026-12-23
 - Tính chất: yêu cầu đã duyệt ngày 2026-12-23. Viết như khi feature chưa có code.
-- Nguồn: phạm vi nghiệp vụ lấy từ hệ thống product hiện tại. Cách xử lý là đề xuất, nên có chỗ khác với code đang chạy (xem `product.md`).
+- Nguồn: phạm vi nghiệp vụ lấy từ hệ thống product hiện tại. Cách xử lý là đề xuất, nên có chỗ khác với code đang chạy.
 - Người đọc: PM, QA và AI. Đây là spec nghiệp vụ, **không phải** thiết kế API: không quy định đường dẫn, mã HTTP hay mã lỗi kỹ thuật.
 
 ## 1. Mục đích, phạm vi và thuật ngữ
@@ -113,7 +108,7 @@ Phạm vi dữ liệu: toàn công ty. Quyền phải được kiểm tra ở h�
 | PRD-RULE-06 | Tên bắt buộc, bỏ khoảng trắng đầu cuối, ≤ 255 ký tự, không trùng trong sản phẩm chưa xoá, **không phân biệt hoa thường** |
 | PRD-RULE-07 | Mỗi sản phẩm thuộc đúng một danh mục còn tồn tại |
 | PRD-RULE-08 | Giá niêm yết bắt buộc, VND nguyên, tối thiểu 1.000 VND; kiểm tra ở mọi cách nhập (màn hình, import) |
-| PRD-RULE-09 | 0 ≤ giá tối thiểu ≤ giá niêm yết; bỏ trống khi tạo thì bằng giá niêm yết. Giá tối thiểu được phép lẻ, tối đa 2 số thập phân (theo waiver `WVR-2026-008`) |
+| PRD-RULE-09 | 0 ≤ giá tối thiểu ≤ giá niêm yết; bỏ trống khi tạo thì bằng giá niêm yết. Giá tối thiểu được phép lẻ (ngoại lệ trong `STD-DATA-003`) |
 | PRD-RULE-10 | VAT bắt buộc, 0–100, tối đa 2 số lẻ |
 | PRD-RULE-11 | Hoa hồng 0–100, tối đa 2 số lẻ, bắt buộc khi Đang bán |
 | PRD-RULE-12 | Giá gồm VAT = giá × (1 + VAT/100), làm tròn half-up về đồng, tính trên từng sản phẩm |
@@ -142,8 +137,8 @@ Phạm vi dữ liệu: toàn công ty. Quyền phải được kiểm tra ở h�
 | PRD-RULE-23 | Lead chỉ chọn mới được sản phẩm đang bán. Sản phẩm đã chọn từ trước vẫn giữ trên lead dù sau đó tạm dừng |
 | PRD-RULE-24 | Hai người cùng sửa một sản phẩm: người lưu sau, dựa trên dữ liệu cũ, bị từ chối và phải tải lại; dữ liệu người lưu trước giữ nguyên |
 | PRD-RULE-25 | Gửi lại cùng một thao tác tạo hoặc import (vd. sau khi mất mạng) không sinh dữ liệu trùng |
-| PRD-RULE-26 | Xoá phải qua bước xác nhận (theo `STD-UI-003`). Xoá một sản phẩm hoặc một danh mục: nhập đúng tên. Xoá sản phẩm hàng loạt: nhập đúng số sản phẩm đang chọn. Cảnh báo nêu rõ thứ sẽ mất: sản phẩm hoặc danh mục bị xoá, lịch đang chờ bị huỷ, và chưa có giao diện khôi phục |
-| PRD-RULE-27 | Người không có quyền xem chi tiết mà mở chi tiết hoặc lịch sử: nếu sản phẩm đó họ đang thấy trong bảng giá thì báo không đủ quyền; nếu không thì trả lời như sản phẩm không tồn tại (theo `STD-API-013`). Người xem được chi tiết nhưng thiếu quyền sửa, xoá, export thì được báo không đủ quyền |
+| PRD-RULE-26 | Xoá phải qua bước xác nhận. Xoá một sản phẩm hoặc một danh mục: nhập đúng tên. Xoá sản phẩm hàng loạt: nhập đúng số sản phẩm đang chọn. Cảnh báo nêu rõ thứ sẽ mất: sản phẩm hoặc danh mục bị xoá, lịch đang chờ bị huỷ, và chưa có giao diện khôi phục |
+| PRD-RULE-27 | Người không có quyền xem chi tiết mà mở chi tiết hoặc lịch sử: nếu sản phẩm đó họ đang thấy trong bảng giá thì báo không đủ quyền; nếu không thì trả lời như sản phẩm không tồn tại. Người xem được chi tiết nhưng thiếu quyền sửa, xoá, export thì được báo không đủ quyền |
 
 Ngoại lệ:
 - Đổi lịch đã đặt: huỷ rồi đặt lại.

@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://decision-stack.local/schemas/waiver.schema.json",
   "title": "Waiver",
   "description": "Ngoại lệ có thời hạn cho phép lệch khỏi một rule từ L2 trở lên. Không có waiver cho L1.",
   "type": "object",

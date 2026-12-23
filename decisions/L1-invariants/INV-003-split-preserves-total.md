@@ -4,9 +4,8 @@ title: Chia tiền không làm đổi tổng
 layer: 1
 status: accepted
 date: 2026-12-23
-owners: [architecture]
+owners: [Barry0501]
 scope: ['*']
-review_by: 2027-12-31
 reversibility: hard
 layer_confirmed_by: Tung Duong
 rubric:

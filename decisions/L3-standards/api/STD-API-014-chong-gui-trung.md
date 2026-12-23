@@ -4,9 +4,8 @@ title: Gửi lại thao tác ghi không tạo trùng
 layer: 3
 status: accepted
 date: 2026-12-23
-owners: [platform-team]
+owners: [Barry0501]
 scope: [api]
-review_by: 2027-06-30
 rubric:
   harmful_if_violated: false
   machine_checkable: true

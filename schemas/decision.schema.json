@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://decision-stack.local/schemas/decision.schema.json",
   "title": "Decision front matter",
   "description": "Front matter YAML của một file quyết định trong decisions/. Các kiểm tra liên file do tools/decisions_validate.py thực hiện.",
   "type": "object",
@@ -187,7 +186,7 @@
       ],
       "properties": {
         "id": {
-          "description": "<ID quyết định>.R<số>, ví dụ STD-API-012.R1.",
+          "description": "<ID quyết định>.R<số>, ví dụ STD-DATA-002.R1.",
           "type": "string",
           "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}\\.R[0-9]+$"
         },

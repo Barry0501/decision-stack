@@ -4,10 +4,9 @@ title: Hợp đồng sản phẩm trong đơn hàng
 layer: 3
 status: accepted
 date: 2026-12-23
-owners: [orders-team, product-team]
+owners: [Barry0501]
 scope: [orders, product]
 depends_on: [STD-DATA-003]
-review_by: 2027-06-30
 layer_confirmed_by: Tung Duong
 rubric:
   harmful_if_violated: false

@@ -14,14 +14,11 @@ Kho chỉ lo cấu trúc spec. Nó không kiểm tra code có làm đúng spec h
 | L4 | `L4-specs` | `SPEC-` | Quy tắc và hành vi của một module |
 | L5 | `L5-local` | `LOC-` | Quyết định cục bộ, gần code nhất |
 
-Các file trong `decisions/` và `waivers/` hiện là **dữ liệu mẫu**
-lấy từ tài liệu thiết kế. Thay chúng bằng quyết định thật của dự án.
-
 ## Cấu trúc
 
 ```text
 decisions/L1-invariants/ ... L5-local/   quyết định, mỗi file một quyết định
-waivers/WVR-2026-007.yml                 ngoại lệ có thời hạn
+waivers/                                 ngoại lệ có thời hạn
 adr/                                     ADR, bắt buộc khi sửa L1 hoặc L2
 schemas/                                 JSON Schema của quyết định và waiver
 generated/                               sinh tự động, không sửa tay
@@ -56,26 +53,24 @@ Mọi công cụ thoát mã 0 khi đạt, 1 khi có lỗi, 2 khi không chạy �
 
 ```yaml
 ---
-id: STD-API-012
-title: Định dạng lỗi API
-layer: 3                      # phải khớp thư mục
-status: accepted              # draft | accepted | superseded | deprecated
-date: 2026-03-10              # dùng cho tie-breaker "mới hơn thắng"
-owners: [platform-team]
-scope: [api]                  # "*", module hoặc lĩnh vực trong decision-stack.yml
-depends_on: [INV-002, PRN-001]
-review_by: 2027-06-30
-rubric:                       # đáp án bộ câu hỏi phân loại layer
+id: STD-DATA-002
+title: Sửa đồng thời trên cùng bản ghi
+layer: 3
+status: accepted
+date: 2026-12-23
+owners: [Barry0501]
+scope: ['*']
+rubric:
   harmful_if_violated: false
   machine_checkable: true
   cross_module_guidance: false
   shared_convention: true
   single_module_behavior: false
 rules:
-  - id: STD-API-012.R1
-    subject: api.error.format
-    modality: MUST            # MUST | MUST_NOT | SHOULD | VALUE
-    value: RFC7807 problem+json
+  - id: STD-DATA-002.R1
+    subject: data.concurrency.stale_write
+    modality: MUST
+    value: từ chối và yêu cầu tải lại
 ---
 Mô tả bằng văn xuôi, lý do, ví dụ.
 ```
@@ -96,15 +91,16 @@ Hai rule chỉ được so xung đột khi mang cùng `subject`, nên tên phả
 
 ```yaml
 namespaces:
-  auth:
-    description: Xác thực, phân quyền, phiên đăng nhập, token
+  money:
+    description: Tiền, số dư, giao dịch, hóa đơn
     sensitive: true           # chạm vào mà không ở L1 thì cần người xác nhận layer
 subjects:
-  auth.permission.default:
-    description: Kết quả phân quyền khi không có quyền nào được cấp tường minh
-    aliases: [auth.default_permission]   # tên dễ viết nhầm
-    values: [deny, allow]                # tùy chọn: giới hạn giá trị của rule
+  money.price.tax_basis:
+    description: Giá niêm yết đã gồm hay chưa gồm VAT
+    aliases: [product.price.tax_basis]   # tên dễ viết nhầm
 ```
+
+Một subject có thể khai thêm `values` để giới hạn giá trị của rule.
 
 | Mã | Khi nào |
 | --- | --- |
@@ -143,20 +139,19 @@ cầu giá trị khác nhau, hoặc một bên `MUST_NOT` đúng thứ bên kia 
 
 Việc cần làm tay một lần trên GitHub:
 
-1. Thay các tên `@your-org/...` trong `CODEOWNERS` bằng team thật.
-2. Bật branch protection cho `main`: bắt buộc PR, "Require review from Code
+1. Bật branch protection cho `main`: bắt buộc PR, "Require review from Code
    Owners", và status check `validate`.
-3. Tạo label `low-layer-change`, chỉ để người có quyền duyệt layer thấp gắn.
+2. Tạo label `low-layer-change`, chỉ để người có quyền duyệt layer thấp gắn.
 
 ### Waiver có hạn (bước 3)
 
 ```yaml
-id: WVR-2026-007
-target_rule: STD-API-012.R1   # rule được miễn áp dụng
-granted_to: LOC-ORD-022.R1    # rule, quyết định hoặc module được phép lệch
-reason: Đối tác tích hợp export chưa chuyển sang RFC 7807.
+id: WVR-<năm>-<3 số>
+target_rule: <ID rule được miễn áp dụng>
+granted_to: <ID rule, ID quyết định hoặc module được phép lệch>
+reason: <vì sao phải lệch>
 approver: <người duyệt>
-expires: 2027-06-30           # còn hiệu lực hết ngày này
+expires: <YYYY-MM-DD, còn hiệu lực hết ngày này>
 ```
 
 Waiver nhắm vào rule L1 bị từ chối (`WAIVER_L1`). Khi quá ngày `expires`,
@@ -219,7 +214,7 @@ trùng nghĩa dưới tên khác. Kết quả là nhận xét tham khảo cho ng
 | --- | --- |
 | `/review-decisions` | Quyết định thay đổi so với `origin/main` |
 | `/review-decisions all` | Mọi quyết định đang `draft` hoặc `accepted` |
-| `/review-decisions SPEC-ORD-004` | Chỉ các ID nêu ra |
+| `/review-decisions SPEC-PRD-001` | Chỉ các ID nêu ra |
 | thêm `--comment` | Đăng báo cáo thành comment lên PR của nhánh |
 
 Lệnh không tự chạy trên PR; phải có người gọi.
@@ -231,7 +226,6 @@ Lệnh không tự chạy trên PR; phải có người gọi.
 | pre-commit (`.pre-commit-config.yaml`) | `decisions_validate.py`, `decisions_generate.py --check` |
 | PR và push lên `main` (`decisions.yml`) | Test, validate, generate `--check`, classify, quy trình L1/L2 |
 | Hằng đêm (`decisions-nightly.yml`) | `decisions_validate.py --strict-dates`: waiver hết hạn và `review_by` quá hạn thành lỗi, job mở hoặc cập nhật một issue |
-| Release gate | `decisions_validate.py`: không còn rule `SHADOWED` thiếu waiver |
 
 ## Giới hạn
 

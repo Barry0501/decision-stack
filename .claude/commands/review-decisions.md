@@ -21,7 +21,7 @@ Kết quả của bạn là ý kiến tham khảo cho người duyệt, không p
 
 - Không có tham số: các quyết định và phần `subjects.yml` thay đổi trên nhánh hiện tại so với `origin/main` (`git diff --name-status origin/main...HEAD`, cộng với thay đổi chưa commit). Nếu không có gì thay đổi, nói vậy và hỏi người dùng có muốn soát toàn bộ không.
 - `all`: mọi quyết định đang `draft` hoặc `accepted`.
-- Một hay nhiều ID (ví dụ `SPEC-ORD-004`): chỉ các quyết định đó.
+- Một hay nhiều ID (ví dụ `SPEC-PRD-001`): chỉ các quyết định đó.
 
 Dù phạm vi nào, để tìm mâu thuẫn bạn vẫn phải đọc các quyết định khác có liên quan: những quyết định mà nó `depends_on`, và những quyết định cùng scope hoặc cùng namespace subject. `generated/effective-rules/<module>.md` và `generated/subjects.md` giúp tìm nhanh.
 

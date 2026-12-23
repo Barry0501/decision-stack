@@ -4,10 +4,9 @@ title: Kiểu lưu số tiền
 layer: 3
 status: accepted
 date: 2026-12-23
-owners: [platform-team]
+owners: [Barry0501]
 scope: ['*']
 depends_on: [INV-003]
-review_by: 2027-06-30
 layer_confirmed_by: Tung Duong
 rubric:
   harmful_if_violated: false
@@ -41,5 +40,7 @@ Ngoại lệ, được phép có phần thập phân:
 2. **Tiền đã chi và dòng nhập gốc trong quá khứ** có số lẻ. Giữ nguyên, không
    sửa. Số ghi sổ là số gốc cộng khoản điều chỉnh, và phải là đồng nguyên.
    Khoản chi và dòng nhập mới phải là đồng nguyên.
+3. **Giá tối thiểu của sản phẩm** (`SPEC-PRD-001`, `PRD-RULE-09`), kể cả bản
+   chụp giá sàn trên đơn hàng.
 
 Tỷ lệ phần trăm (VAT, hoa hồng) không phải số tiền và được có tối đa 2 số lẻ.

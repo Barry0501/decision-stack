@@ -13,8 +13,7 @@ nằm ngoài mục đích đó.
 ## Quyết định
 
 Gỡ trường `check` của rule, `tools/run_checks.py`, thư mục `checks/`, việc quét
-annotation `@rule` và độ phủ. Bỏ yêu cầu mỗi rule L1 phải có check. Thay cho
-phần này của ADR-0001.
+annotation `@rule` và độ phủ. Bỏ yêu cầu mỗi rule L1 phải có check.
 
 INV-001, INV-002: bỏ `check`, không đổi giá trị hay ý nghĩa của rule nào.
 INV-002: bỏ đoạn mô tả giới hạn của check; ngoại lệ `x-public: true` giữ nguyên.
