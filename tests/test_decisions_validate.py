@@ -15,19 +15,16 @@ import decisions_validate as dv  # noqa: E402
 TODAY = dt.date(2026, 12, 21)
 LAYER_OF = {prefix: layer for layer, prefix in dv.LAYER_PREFIX.items()}
 DIR_OF = {layer: name for name, layer in dv.LAYER_DIRS.items()}
-CHECK = "checks/L1/a.py"
 CONFIG = {
     "domains": ["api", "mobile"],
     "modules": {"orders": ["api", "mobile"], "billing": ["api"]},
 }
 
 
-def R(rule_id, subject, modality="MUST", value=None, check=None):
+def R(rule_id, subject, modality="MUST", value=None):
     rule = {"id": rule_id, "subject": subject, "modality": modality}
     if value is not None:
         rule["value"] = value
-    if check is not None:
-        rule["check"] = check
     return rule
 
 
@@ -39,12 +36,6 @@ class RepoCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         shutil.copytree(REPO / "schemas", self.root / "schemas")
         (self.root / "decisions").mkdir()
-        self.check_file(CHECK)
-
-    def check_file(self, rel, body="import sys\nsys.exit(0)\n"):
-        path = self.root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, encoding="utf-8")
 
     def config(self, **extra):
         data = {**CONFIG, **extra}
@@ -68,7 +59,7 @@ class RepoCase(unittest.TestCase):
         if layer > 1:
             data["depends_on"] = ["INV-001"]
         else:
-            data["rules"] = [R(f"{decision_id}.R1", "money.balance", check=CHECK)]
+            data["rules"] = [R(f"{decision_id}.R1", "money.balance")]
         data.update(meta)
         data = {k: v for k, v in data.items() if v is not None}
         rel = f"{folder or DIR_OF[layer]}/{name or decision_id + '-x.md'}"
@@ -126,9 +117,11 @@ class StructureTest(RepoCase):
         self.decision("PRN-001", owners=None, depend_on=[])
         self.assertEqual(self.errors(), ["SCHEMA", "SCHEMA"])
 
-    def test_depends_on_required_above_l1(self):
+    def test_depends_on_required_for_l4_and_l5(self):
         self.decision("INV-001")
         self.decision("STD-API-001", depends_on=None)
+        self.assertEqual(self.errors(), [])
+        self.decision("SPEC-ORD-001", depends_on=None)
         self.assertEqual(self.errors(), ["SCHEMA"])
 
     def test_dates_are_accepted_and_checked(self):
@@ -311,32 +304,19 @@ class DependencyTest(RepoCase):
         self.assertIn("PRN-001 -> PRN-002 -> PRN-003 -> PRN-001", problems[0].message)
 
 
-class CheckEnforcementTest(RepoCase):
-    def test_check_file_must_exist(self):
-        self.decision("INV-001")
-        self.decision("STD-API-001", rules=[R("STD-API-001.R1", "api.error.format", check="checks/L3/nope.py")])
-        self.assertEqual(self.errors(), ["CHECK_MISSING"])
-
-    def test_check_path_cannot_leave_checks_dir(self):
-        self.decision("INV-001")
-        self.decision("STD-API-001", rules=[R("STD-API-001.R1", "api.error.format", check="checks/../tools/x.py")])
-        self.assertEqual(self.errors(), ["CHECK_MISSING", "SCHEMA"])
-
+class InvariantTest(RepoCase):
     def test_invariant_needs_rules(self):
         self.decision("INV-001", rules=None)
         self.assertEqual(self.errors(), ["L1_NO_RULES"])
-
-    def test_every_l1_rule_needs_check(self):
-        self.decision(
-            "INV-001",
-            rules=[R("INV-001.R1", "money.balance", check=CHECK), R("INV-001.R2", "money.transfer")],
-        )
-        self.assertEqual(self.errors(), ["L1_CHECK"])
 
     def test_retired_invariant_is_exempt(self):
         self.decision("INV-001")
         self.decision("INV-002", status="deprecated", rules=None)
         self.assertEqual(self.errors(), [])
+
+    def test_rule_has_no_check_field(self):
+        self.decision("INV-001", rules=[{**R("INV-001.R1", "money.balance"), "check": "checks/a.py"}])
+        self.assertEqual(self.errors(), ["SCHEMA"])
 
     def test_l1_limit(self):
         self.config(limits={"max_l1_decisions": 1})
@@ -344,19 +324,11 @@ class CheckEnforcementTest(RepoCase):
         self.decision("INV-002")
         self.assertEqual(self.errors(), ["L1_LIMIT"])
 
-    def test_orphan_check_is_a_warning(self):
-        self.decision("INV-001")
-        self.check_file("checks/L3/unused.py")
-        self.check_file("checks/_common.py")
-        report = self.report()
-        self.assertEqual(report.errors, [])
-        self.assertEqual([(p.code, p.path) for p in report.warnings], [("CHECK_ORPHAN", "checks/L3/unused.py")])
-
 
 class ConflictTest(RepoCase):
     def test_rules_conflict_table(self):
         d = dv.Decision(path="x", dir_layer=3, meta={})
-        rule = lambda modality, value=None: dv.Rule("X.R1", "a.b", modality, value, None, d)  # noqa: E731
+        rule = lambda modality, value=None: dv.Rule("X.R1", "a.b", modality, value, d)  # noqa: E731
         cases = [
             ("MUST", "a", "MUST", "b", True),
             ("MUST", "a", "VALUE", "A", False),
@@ -382,7 +354,7 @@ class ConflictTest(RepoCase):
         self.assertIn("xin waiver", problems[0].message)
 
     def test_conflict_with_invariant_offers_no_waiver(self):
-        self.decision("INV-001", rules=[R("INV-001.R1", "money.balance.minimum", "VALUE", 0, CHECK)])
+        self.decision("INV-001", rules=[R("INV-001.R1", "money.balance.minimum", "VALUE", 0)])
         self.decision("SPEC-ORD-001", rules=[R("SPEC-ORD-001.R1", "money.balance.minimum", "VALUE", -100)])
         problems = self.report().errors
         self.assertEqual([p.code for p in problems], ["SHADOWED"])

@@ -28,7 +28,7 @@ jobs:
       - name: Test công cụ
         run: python -m unittest discover -s tests -v
 
-      - name: Kiểm tra kho quyết định (cấu trúc, waiver, check, xung đột)
+      - name: Kiểm tra kho quyết định (cấu trúc, waiver, xung đột)
         run: python tools/decisions_validate.py
 
       - name: generated/ đã cập nhật
@@ -36,9 +36,6 @@ jobs:
 
       - name: Đối chiếu layer
         run: python tools/decisions_classify.py
-
-      - name: Chạy thử các check trên fixture
-        run: python tools/run_checks.py --target tests/fixtures/good-app --module orders --strict
 
       - name: Quy trình sửa L1, L2
         if: github.event_name == 'pull_request'

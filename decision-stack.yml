@@ -14,12 +14,7 @@ domains: [api, web-console, mobile]
 # generated/effective-rules/<module>.md.
 modules:
   orders: [api, web-console, mobile]
-
-# Rule ở các layer này phải có bằng chứng kiểm chứng trên code: trường `check`,
-# hoặc một test trong repo code gắn annotation `@rule <ID>`.
-# tools/run_checks.py báo lỗi CHƯA PHỦ cho rule thiếu cả hai.
-coverage:
-  required_layers: [1, 2, 3, 4]
+  product: [api, web-console]
 
 # Quy trình sửa layer thấp (tools/decisions_process.py).
 process:

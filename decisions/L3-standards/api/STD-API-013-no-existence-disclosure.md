@@ -27,6 +27,10 @@ Khi người gọi không có quyền xem một tài nguyên, API trả `404` gi
 trường hợp tài nguyên không tồn tại, thay vì `403`. Nhờ vậy người gọi không dò
 được ID nào đang có dữ liệu.
 
+Trường hợp không tính là tiết lộ: người gọi đã được hệ thống cho thấy chính
+tài nguyên đó, ví dụ sản phẩm trong bảng giá. Khi họ mở phần không có quyền
+xem, API được trả `403`.
+
 Rubric ghi `harmful_if_violated: false` vì mức hại phụ thuộc ngữ cảnh: với tài
 nguyên mà sự tồn tại vốn công khai, trả `403` không lộ thêm gì. Subject thuộc
 namespace nhạy cảm `auth`, nên layer của quyết định này cần người xác nhận.

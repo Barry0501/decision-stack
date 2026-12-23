@@ -27,6 +27,10 @@ namespaces:
     description: Hành vi giao diện dùng chung cho web console và mobile
   orders:
     description: Nghiệp vụ của module đơn hàng
+  product:
+    description: Nghiệp vụ của module sản phẩm
+  data:
+    description: Quy ước ghi và lưu dữ liệu dùng chung
 
 # Mỗi subject:
 #   description  subject này điều chỉnh cái gì (bắt buộc)
@@ -72,3 +76,57 @@ subjects:
 
   orders.approval.self_approval:
     description: Việc người tạo đơn tự duyệt đơn của chính mình
+
+  data.audit.change_record:
+    description: Thông tin phải ghi lại khi dữ liệu bị thay đổi
+
+  data.concurrency.stale_write:
+    description: Cách xử lý thao tác sửa dựa trên phiên bản cũ của dữ liệu
+
+  data.time.business_timezone:
+    description: Múi giờ dùng để tính ngày và giờ nghiệp vụ
+
+  api.write.duplicate_submission:
+    description: Kết quả khi cùng một thao tác ghi được gửi lại
+
+  money.amount.storage_type:
+    description: Kiểu dữ liệu dùng để lưu số tiền
+
+  money.amount.unit:
+    description: Đơn vị nhỏ nhất của số tiền được ghi sổ
+
+  money.price.tax_basis:
+    description: Giá niêm yết đã gồm hay chưa gồm VAT
+    aliases: [product.price.tax_basis]
+
+  money.price.rounding:
+    description: Cách làm tròn giá gồm VAT
+    aliases: [product.price.rounding]
+
+  money.price.change_approval:
+    description: Việc đổi giá có cần người duyệt hay không
+    aliases: [product.price.change_approval]
+
+  product.selection.allowed_status:
+    description: Trạng thái sản phẩm được chọn mới cho lead và đơn
+
+  product.deletion.mode:
+    description: Cách xoá một sản phẩm
+
+  orders.line.product_snapshot:
+    description: Thông tin sản phẩm được chụp lại vào dòng đơn hàng
+
+  money.price.below_floor:
+    description: Việc bán một sản phẩm với giá thấp hơn giá sàn
+
+  money.split.total:
+    description: Tổng các phần sau khi chia một số tiền
+
+  data.audit.atomicity:
+    description: Quan hệ thành công giữa thay đổi dữ liệu và bản ghi truy vết
+
+  data.audit.record_condition:
+    description: Khi nào thì ghi một bản ghi truy vết
+
+  api.write.auto_retry:
+    description: Việc hệ thống tự thử lại một thao tác ghi

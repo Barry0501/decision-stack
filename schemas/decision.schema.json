@@ -136,7 +136,7 @@
       "if": {
         "properties": {
           "layer": {
-            "minimum": 2
+            "minimum": 4
           }
         },
         "required": [
@@ -210,11 +210,6 @@
             "number",
             "boolean"
           ]
-        },
-        "check": {
-          "description": "Đường dẫn tới file kiểm chứng tự động trong checks/. Bắt buộc với mọi rule L1.",
-          "type": "string",
-          "pattern": "^checks/(?!.*\\.\\.)[A-Za-z0-9_./-]+$"
         }
       },
       "allOf": [

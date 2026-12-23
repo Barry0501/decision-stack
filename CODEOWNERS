@@ -14,7 +14,9 @@
 
 # Layer cao: team sở hữu module tự duyệt.
 /decisions/L3-standards/        @your-org/platform-team
+/decisions/L3-standards/contracts/ @your-org/orders-team @your-org/product-team
 /decisions/L4-specs/orders/     @your-org/orders-team
+/decisions/L4-specs/product/    @your-org/product-team
 /decisions/L5-local/orders/     @your-org/orders-team
 
 # Layer thấp: đổi rất tốn kém, cần người duyệt cấp cao.
@@ -26,7 +28,6 @@
 /adr/                           @your-org/architects
 /schemas/                       @your-org/architects
 /tools/                         @your-org/architects
-/checks/L1/                     @your-org/architects @your-org/security
 /decision-stack.yml             @your-org/architects
 /subjects.yml                   @your-org/architects
 /CODEOWNERS                     @your-org/architects

@@ -20,7 +20,6 @@ rules:
     subject: money.balance.minimum
     modality: VALUE
     value: 0
-    check: checks/L1/no_negative_balance.py
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator. Thay bằng quyết định thật của dự án.

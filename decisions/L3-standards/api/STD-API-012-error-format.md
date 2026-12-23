@@ -19,7 +19,6 @@ rules:
     subject: api.error.format
     modality: MUST
     value: RFC7807 problem+json
-    check: checks/L3/api_error_format.py
 ---
 
 > Quyết định mẫu, dùng để chạy thử validator.

@@ -4,15 +4,17 @@ Kho quyết định phân cấp 5 layer, trong đó layer thấp thắng khi xun
 quyết định là một file Markdown có front matter YAML, vị trí thư mục là layer,
 và CI kiểm tra các quy tắc như kiểm tra code.
 
+Kho chỉ lo cấu trúc spec. Nó không kiểm tra code có làm đúng spec hay không.
+
 | Layer | Thư mục | Tiền tố ID | Nội dung |
 | --- | --- | --- | --- |
-| L1 | `L1-invariants` | `INV-` | Điều luôn đúng. Không có ngoại lệ, bắt buộc có check |
+| L1 | `L1-invariants` | `INV-` | Điều luôn đúng. Không có ngoại lệ |
 | L2 | `L2-principles` | `PRN-` | Nguyên tắc kiến trúc |
 | L3 | `L3-standards` | `STD-` | Chuẩn dùng chung cho nhiều module |
 | L4 | `L4-specs` | `SPEC-` | Quy tắc và hành vi của một module |
 | L5 | `L5-local` | `LOC-` | Quyết định cục bộ, gần code nhất |
 
-Các file trong `decisions/`, `waivers/` và `checks/` hiện là **dữ liệu mẫu**
+Các file trong `decisions/` và `waivers/` hiện là **dữ liệu mẫu**
 lấy từ tài liệu thiết kế. Thay chúng bằng quyết định thật của dự án.
 
 ## Cấu trúc
@@ -20,7 +22,6 @@ lấy từ tài liệu thiết kế. Thay chúng bằng quyết định thật c
 ```text
 decisions/L1-invariants/ ... L5-local/   quyết định, mỗi file một quyết định
 waivers/WVR-2026-007.yml                 ngoại lệ có thời hạn
-checks/L1/, checks/L3/                   check chạy trên code, gắn với rule
 adr/                                     ADR, bắt buộc khi sửa L1 hoặc L2
 schemas/                                 JSON Schema của quyết định và waiver
 generated/                               sinh tự động, không sửa tay
@@ -41,10 +42,9 @@ pip install -r requirements.txt
 
 | Lệnh | Việc làm | Chặn merge khi |
 | --- | --- | --- |
-| `python tools/decisions_validate.py` | Cấu trúc, `depends_on`, waiver, check, xung đột | Có lỗi |
+| `python tools/decisions_validate.py` | Cấu trúc, `depends_on`, waiver, xung đột | Có lỗi |
 | `python tools/decisions_generate.py` | Sinh `generated/`; thêm `--check` để chỉ kiểm tra | `generated/` lỗi thời |
 | `python tools/decisions_classify.py` | Đối chiếu layer khai báo với rubric và tín hiệu máy đo | Thiếu người xác nhận layer |
-| `python tools/run_checks.py --target <code>` | Chạy check của các rule lên một thư mục code | Có vi phạm |
 | `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 trong một PR | Thiếu ADR hoặc label |
 | `python -m unittest discover -s tests` | Test của chính các công cụ | Test hỏng |
 
@@ -76,7 +76,6 @@ rules:
     subject: api.error.format
     modality: MUST            # MUST | MUST_NOT | SHOULD | VALUE
     value: RFC7807 problem+json
-    check: checks/L3/api_error_format.py
 ---
 Mô tả bằng văn xuôi, lý do, ví dụ.
 ```
@@ -124,7 +123,7 @@ nên việc thêm tên mới luôn qua một người duyệt.
 ### Layer thấp thắng
 
 Layer lấy từ thư mục, không lấy từ front matter, nên không khai gian được.
-`depends_on` chỉ được trỏ tới layer thấp hơn hoặc bằng.
+`depends_on` chỉ được trỏ tới layer thấp hơn hoặc bằng, và bắt buộc với L4, L5.
 
 Hai rule cùng `subject`, có scope giao nhau, bị coi là mâu thuẫn khi cả hai yêu
 cầu giá trị khác nhau, hoặc một bên `MUST_NOT` đúng thứ bên kia yêu cầu.
@@ -161,51 +160,12 @@ expires: 2027-06-30           # còn hiệu lực hết ngày này
 ```
 
 Waiver nhắm vào rule L1 bị từ chối (`WAIVER_L1`). Khi quá ngày `expires`,
-waiver tự mất tác dụng: rule lệch chuẩn bị báo `SHADOWED` trở lại và check trên
-code của module được miễn lại fail.
+waiver tự mất tác dụng: rule lệch chuẩn bị báo `SHADOWED` trở lại.
 
-### Check chạy trên code (bước 4)
+### Invariant (bước 4)
 
-Mỗi rule L1 bắt buộc có `check`, và file đó phải tồn tại. Số invariant bị giới
-hạn bởi `limits.max_l1_decisions`. Một check là một file Python nhận thư mục
-code làm tham số, thoát 0 khi đạt:
-
-```bash
-python tools/run_checks.py --target ../my-app --module orders
-```
-
-`--module` cho phép waiver cấp cho module đó miễn một vi phạm cho tới khi hết
-hạn, và giới hạn việc xét độ phủ vào các rule áp dụng cho module đó.
-
-Không phải rule nào cũng viết được check dùng chung. Rule nghiệp vụ ở L4 thường
-được kiểm chứng bằng test của chính module. Vì vậy một rule có hai cách để có
-bằng chứng trên code:
-
-1. Trường `check` trỏ tới một file trong `checks/` (bắt buộc với L1).
-2. Một test trong repo code gắn annotation ngay phía trên:
-
-```python
-# @rule SPEC-ORD-004.R2
-def test_creator_cannot_approve_own_order(self):
-    ...
-```
-
-Rule ở layer trong `coverage.required_layers` (mặc định L1 đến L4) mà thiếu cả
-hai thì `run_checks.py` báo `CHƯA PHỦ` và thoát mã 1. Rule ở layer khác chỉ
-được liệt kê. Rule đã bị ghi đè, hoặc đang được waiver miễn cho module, không
-cần bằng chứng. Annotation trỏ tới rule không tồn tại cũng là lỗi. Dùng
-`--no-coverage` khi chỉ muốn chạy check.
-
-`generated/check-coverage.md` liệt kê rule nào có check trong repo này, rule
-nào phải dựa vào test gắn `@rule`, và check nào không gắn rule nào.
-
-Ba check mẫu:
-
-| Check | Rule | Kiểm tra |
-| --- | --- | --- |
-| `checks/L1/no_negative_balance.py` | `INV-001.R1` | Bảng SQL có cột `balance` phải có `CHECK (balance >= 0)` |
-| `checks/L1/authz_never_bypassed.py` | `INV-002.R1` | Mọi operation OpenAPI yêu cầu xác thực, trừ khi ghi `x-public: true` |
-| `checks/L3/api_error_format.py` | `STD-API-012.R1` | Response 4xx, 5xx dùng `application/problem+json` |
+Mỗi quyết định L1 phải có ít nhất một rule có cấu trúc, viết đủ rõ để kiểm
+chứng được. Số invariant bị giới hạn bởi `limits.max_l1_decisions`.
 
 ### Effective rules (bước 5)
 
@@ -269,7 +229,7 @@ Lệnh không tự chạy trên PR; phải có người gọi.
 | Lúc nào | Chạy gì |
 | --- | --- |
 | pre-commit (`.pre-commit-config.yaml`) | `decisions_validate.py`, `decisions_generate.py --check` |
-| PR và push lên `main` (`decisions.yml`) | Test, validate, generate `--check`, classify, check trên fixture, quy trình L1/L2 |
+| PR và push lên `main` (`decisions.yml`) | Test, validate, generate `--check`, classify, quy trình L1/L2 |
 | Hằng đêm (`decisions-nightly.yml`) | `decisions_validate.py --strict-dates`: waiver hết hạn và `review_by` quá hạn thành lỗi, job mở hoặc cập nhật một issue |
 | Release gate | `decisions_validate.py`: không còn rule `SHADOWED` thiếu waiver |
 
@@ -280,10 +240,5 @@ Lệnh không tự chạy trên PR; phải có người gọi.
 - Danh mục subject chặn tên gõ sai và alias đã biết, nhưng không chặn được việc
   thêm một subject mới trùng nghĩa với subject đã có dưới một tên khác hẳn.
   Chỗ đó dựa vào người duyệt `subjects.yml`.
-- Annotation `@rule` là lời khai của người viết test: công cụ thấy test có gắn
-  rule, nhưng không biết test đó có thật sự kiểm chứng rule hay không, và không
-  tự chạy test của module (CI của repo code làm việc đó).
-- `run_checks.py` mới chạy được check Python. Check loại khác (Rego, Spectral)
-  bị báo bỏ qua, và là lỗi khi dùng `--strict`.
 - Tín hiệu từ khóa trong phân loại layer khá thô, nên chỉ dùng làm ghi chú.
 - Branch protection và label không cấu hình được từ file trong repo.
