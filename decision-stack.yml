@@ -12,9 +12,10 @@ domains: [api, web-console]
 
 # Module và các lĩnh vực mà module đó có. Mỗi module được sinh một file
 # generated/effective-rules/<module>.md.
-modules:
-  orders: [api]
-  product: [api]
+# Ví dụ:
+#   modules:
+#     <tên-module>: [api]
+modules: {}
 
 # Quy trình sửa layer thấp (tools/decisions_process.py).
 process:
