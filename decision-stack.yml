@@ -14,6 +14,7 @@ domains: [api, web-console]
 # generated/effective-rules/<module>.md.
 modules:
   orders: [api]
+  product: [api]
 
 # Quy trình sửa layer thấp (tools/decisions_process.py).
 process:

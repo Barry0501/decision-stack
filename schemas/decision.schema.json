@@ -186,7 +186,7 @@
       ],
       "properties": {
         "id": {
-          "description": "<ID quyết định>.R<số>, ví dụ STD-API-012.R1.",
+          "description": "<ID quyết định>.R<số>, ví dụ STD-DATA-002.R1.",
           "type": "string",
           "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}\\.R[0-9]+$"
         },
