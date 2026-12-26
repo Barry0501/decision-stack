@@ -25,5 +25,6 @@ Hỏi lần lượt, câu nào trả lời "có" đầu tiên thì dừng. Ghi �
 ## Nếu PR sửa L1 hoặc L2
 
 - [ ] Có ADR trong `adr/ADR-NNNN-<tên>.md`, nhắc tới ID của từng quyết định bị sửa
+- [ ] ADR đã đổi trạng thái sang `chấp nhận`
 - [ ] Người có quyền duyệt đã gắn label `low-layer-change`
 - [ ] Rule L1 mới viết đủ rõ để kiểm chứng được

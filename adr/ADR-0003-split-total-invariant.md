@@ -1,6 +1,6 @@
 # ADR-0003: Thêm invariant chia tiền, nới yêu cầu depends_on
 
-- Trạng thái: đề xuất
+- Trạng thái: chấp nhận
 - Ngày: 2026-12-23
 - Người quyết định: Tung Duong
 - Quyết định bị ảnh hưởng: INV-003
