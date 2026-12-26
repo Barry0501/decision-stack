@@ -1,6 +1,6 @@
 # ADR-0002: Kho chỉ cấu trúc spec, không đối chiếu code
 
-- Trạng thái: đề xuất
+- Trạng thái: chấp nhận
 - Ngày: 2026-12-23
 - Người quyết định: chủ repo, duyệt qua PR chứa ADR này
 - Quyết định bị ảnh hưởng: INV-001, INV-002

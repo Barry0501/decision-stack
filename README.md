@@ -74,7 +74,7 @@ pip install -r requirements.txt
 | `python tools/decisions_validate.py` | Cấu trúc, `depends_on`, waiver, xung đột | Có lỗi |
 | `python tools/decisions_generate.py` | Sinh `generated/`; thêm `--check` để chỉ kiểm tra | `generated/` lỗi thời |
 | `python tools/decisions_classify.py` | Đối chiếu layer khai báo với rubric và tín hiệu máy đo | Thiếu người xác nhận layer |
-| `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 trong một PR | Thiếu ADR hoặc label |
+| `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 và trạng thái ADR trong một PR | Thiếu ADR, label, hoặc ADR chưa chốt |
 | `python -m unittest discover -s tests` | Test của chính các công cụ | Test hỏng |
 
 Mọi công cụ thoát mã 0 khi đạt, 1 khi có lỗi, 2 khi không chạy được, và nhận
@@ -162,12 +162,28 @@ cầu giá trị khác nhau, hoặc một bên `MUST_NOT` đúng thứ bên kia 
   cảnh báo `OVERRIDDEN`. Không giải được thì báo `CONFLICT_UNRESOLVED`, cần
   người quyết định.
 
+### Dẫn chiếu trong phần mô tả
+
+ID nhắc trong phần mô tả của quyết định `draft` hoặc `accepted` cũng được kiểm
+(khối code được bỏ qua):
+
+| Mã | Khi nào |
+| --- | --- |
+| `BODY_REF_UNKNOWN` | ID quyết định hoặc rule không tồn tại |
+| `BODY_REF_SUPERSEDED` | Nhắc quyết định đã `superseded`, trừ khi chính nó là bản thay thế |
+| `BODY_REF_LAYER` | Nhắc tới quyết định ở layer cao hơn |
+
+Dòng trích dẫn `>` dùng để ghi nguồn gốc (ví dụ `> Tách từ SPEC-...`), nên
+được phép nhắc layer cao hơn.
+
 ### Sửa L1, L2 cần quy trình riêng (bước 2)
 
 - `CODEOWNERS` yêu cầu người duyệt cấp cao cho L1, L2, waiver, schema và công cụ.
 - `decisions_process.py` chạy trong CI của PR: nếu PR đụng tới L1 hoặc L2 thì
   phải kèm một ADR `adr/ADR-NNNN-<tên>.md` nhắc tới ID của từng quyết định bị
   sửa, và PR phải mang label `low-layer-change`.
+- Với mọi PR, ADR được thêm hoặc sửa phải có trạng thái `chấp nhận` hoặc
+  `từ chối` (`PROCESS_ADR_STATUS`). ADR bị từ chối không được tính là ADR kèm theo.
 
 Việc cần làm tay một lần trên GitHub:
 

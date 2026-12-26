@@ -1,6 +1,7 @@
 import contextlib
 import io
 import sys
+import unicodedata
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -102,6 +103,7 @@ class ProcessTest(unittest.TestCase):
     L2 = "decisions/L2-principles/PRN-001-least-privilege.md"
     ADR = "adr/ADR-0007-balance.md"
     LABEL = {"low-layer-change"}
+    OK = "- Trạng thái: chấp nhận\n"
 
     def codes(self, changes, labels=frozenset(), adr_texts=None):
         problems = dp.check_process(changes, set(labels), adr_texts or {}, dv.Config())
@@ -116,14 +118,14 @@ class ProcessTest(unittest.TestCase):
 
     def test_adr_must_mention_each_changed_decision(self):
         changes = [("M", self.L1), ("D", self.L2), ("A", self.ADR)]
-        texts = {self.ADR: "Sửa INV-001 vì ..."}
+        texts = {self.ADR: self.OK + "Sửa INV-001 vì ..."}
         self.assertEqual(self.codes(changes, self.LABEL, texts), ["PROCESS_ADR_REF"])
-        texts = {self.ADR: "Sửa INV-001 và bỏ PRN-001."}
+        texts = {self.ADR: self.OK + "Sửa INV-001 và bỏ PRN-001."}
         self.assertEqual(self.codes(changes, self.LABEL, texts), [])
 
     def test_similar_id_does_not_count_as_mention(self):
         changes = [("M", self.L1), ("A", self.ADR)]
-        self.assertEqual(self.codes(changes, self.LABEL, {self.ADR: "Sửa INV-0010."}), ["PROCESS_ADR_REF"])
+        self.assertEqual(self.codes(changes, self.LABEL, {self.ADR: self.OK + "Sửa INV-0010."}), ["PROCESS_ADR_REF"])
 
     def test_template_or_deleted_adr_does_not_count(self):
         changes = [("M", self.L1), ("M", "adr/TEMPLATE.md"), ("D", self.ADR)]
@@ -136,11 +138,23 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual(changes[0], ("D", self.L1))
         self.assertEqual(self.codes(changes), ["PROCESS_ADR", "PROCESS_LABEL"])
 
+    def test_changed_adr_must_be_decided(self):
+        changes = [("A", self.ADR)]
+        for text in ["- Trạng thái: đề xuất\n", "- Trạng thái: đề xuất | chấp nhận | từ chối\n", "Không có dòng trạng thái"]:
+            self.assertEqual(self.codes(changes, adr_texts={self.ADR: text}), ["PROCESS_ADR_STATUS"], text)
+        for text in [self.OK, "- Trạng thái: Từ chối\r\n", unicodedata.normalize("NFD", self.OK)]:
+            self.assertEqual(self.codes(changes, adr_texts={self.ADR: text}), [], text)
+
+    def test_rejected_adr_does_not_cover_a_change(self):
+        changes = [("M", self.L1), ("A", self.ADR)]
+        texts = {self.ADR: "- Trạng thái: từ chối\nSửa INV-001."}
+        self.assertEqual(self.codes(changes, self.LABEL, texts), ["PROCESS_ADR"])
+
     def test_protected_layers_are_configurable(self):
         config = dv.Config(protected_layers=(1,), required_label="arch-approved")
         problems = dp.check_process([("M", self.L2)], set(), {}, config)
         self.assertEqual(problems, [])
-        problems = dp.check_process([("M", self.L1), ("A", self.ADR)], {"arch-approved"}, {self.ADR: "INV-001"}, config)
+        problems = dp.check_process([("M", self.L1), ("A", self.ADR)], {"arch-approved"}, {self.ADR: self.OK + "INV-001"}, config)
         self.assertEqual(problems, [])
 
 

@@ -1,6 +1,6 @@
 # ADR-0005: Kho chỉ giữ khung, gỡ nội dung nghiệp vụ
 
-- Trạng thái: đề xuất
+- Trạng thái: chấp nhận
 - Ngày: 2026-12-26
 - Người quyết định: Barry0501
 - Quyết định bị ảnh hưởng: INV-003

@@ -1,6 +1,6 @@
 # ADR-0004: Gỡ dữ liệu mẫu
 
-- Trạng thái: đề xuất
+- Trạng thái: chấp nhận
 - Ngày: 2026-12-23
 - Người quyết định: Barry0501
 - Quyết định bị ảnh hưởng: INV-001, INV-002, PRN-001

@@ -6,6 +6,10 @@ Nếu PR đụng tới quyết định ở layer được bảo vệ thì PR đ�
   PROCESS_ADR_REF  ADR nhắc tới ID của từng quyết định bị đụng tới
   PROCESS_LABEL    mang label process.required_label (mặc định low-layer-change)
 
+Với mọi PR, ADR được thêm hoặc sửa phải đã chốt:
+  PROCESS_ADR_STATUS  dòng "- Trạng thái:" là "chấp nhận" hoặc "từ chối"
+ADR bị từ chối không được tính là ADR kèm theo.
+
 Việc bắt buộc đúng người duyệt do CODEOWNERS và branch protection đảm nhận.
 
   python tools/decisions_process.py --base origin/main --labels "low-layer-change"
@@ -20,12 +24,19 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import decisions_validate as dv
 
 DECISION_ID = re.compile(r"^((?:INV|PRN|STD|SPEC|LOC)(?:-[A-Z][A-Z0-9]*)?-\d{3})(?:-|\.md$)")
 ADR_FILE = re.compile(r"^ADR-\d{4}-[^/]+\.md$")
+ADR_STATUS = re.compile(r"^- Trạng thái:[ \t]*(.*?)[ \t\r]*$", re.MULTILINE)
+
+
+def adr_status(text: str) -> str:
+    match = ADR_STATUS.search(unicodedata.normalize("NFC", text))
+    return match.group(1).casefold() if match else ""
 
 
 def parse_name_status(output: str) -> list[tuple[str, str]]:
@@ -64,11 +75,6 @@ def check_process(
         for prefix, layer in protected.items():
             if path.startswith(prefix) and path.endswith(".md"):
                 touched[path] = layer
-    if not touched:
-        return []
-
-    problems = []
-    layers = "/".join(f"L{n}" for n in sorted(set(touched.values())))
     adrs = [
         path
         for status, path in changes
@@ -76,6 +82,21 @@ def check_process(
         and path.startswith(f"{config.adr_dir}/")
         and ADR_FILE.match(path[len(config.adr_dir) + 1:])
     ]
+    statuses = {path: adr_status(adr_texts.get(path, "")) for path in adrs}
+    problems = [
+        dv.Problem(
+            path,
+            "PROCESS_ADR_STATUS",
+            'ADR chưa chốt: sửa dòng "- Trạng thái:" thành "chấp nhận" hoặc "từ chối" trước khi merge',
+        )
+        for path, status in sorted(statuses.items())
+        if status not in ("chấp nhận", "từ chối")
+    ]
+    if not touched:
+        return problems
+
+    layers = "/".join(f"L{n}" for n in sorted(set(touched.values())))
+    adrs = [path for path in adrs if statuses[path] != "từ chối"]
     first = sorted(touched)[0]
     if not adrs:
         problems.append(
@@ -149,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = check_process(changes, labels, adr_texts, config)
     dv.print_problems(problems, args.format)
     if problems:
-        print(f"\nLỗi: thiếu {len(problems)} bước trong quy trình sửa layer thấp.")
+        print(f"\nLỗi: {len(problems)} vấn đề trong quy trình PR.")
         return 1
     print("OK: quy trình sửa layer thấp được tuân thủ (hoặc PR không đụng tới layer được bảo vệ).")
     return 0

@@ -454,6 +454,45 @@ class WaiverTest(RepoCase):
         self.assertEqual(self.errors(), ["SHADOWED", "WAIVER_ID"])
 
 
+class BodyReferenceTest(RepoCase):
+    def test_valid_references(self):
+        self.base()
+        self.decision("STD-API-001", body="Theo `INV-001` và INV-001.R1, xem STD-API-001.")
+        self.assertEqual(self.report().problems, [])
+
+    def test_unknown_decision_or_rule(self):
+        self.base()
+        self.decision("STD-API-001", body="Theo STD-API-999 và INV-001.R9.")
+        self.assertEqual(self.errors(), ["BODY_REF_UNKNOWN", "BODY_REF_UNKNOWN"])
+
+    def test_higher_layer_reference(self):
+        self.base()
+        self.decision("SPEC-ORD-001")
+        self.decision("STD-API-001", body="Ngoại lệ ghi ở `SPEC-ORD-001`.")
+        self.assertEqual(self.errors(), ["BODY_REF_LAYER"])
+
+    def test_provenance_quote_may_name_a_higher_layer(self):
+        self.base()
+        self.decision("SPEC-ORD-001")
+        self.decision("STD-API-001", body="> Tách từ `SPEC-ORD-001`.\n\nNội dung.")
+        self.assertEqual(self.report().problems, [])
+        self.decision("STD-API-002", body="> Tách từ SPEC-ORD-999.")
+        self.assertEqual(self.errors(), ["BODY_REF_UNKNOWN"])
+
+    def test_superseded_reference_allowed_only_for_successor(self):
+        self.base()
+        self.decision("STD-API-001", status="superseded", superseded_by="STD-API-002")
+        self.decision("STD-API-002", body="Thay cho STD-API-001.")
+        self.assertEqual(self.report().problems, [])
+        self.decision("STD-API-003", body="Theo STD-API-001.")
+        self.assertEqual(self.errors(), ["BODY_REF_SUPERSEDED"])
+
+    def test_code_blocks_are_ignored(self):
+        self.base()
+        self.decision("STD-API-001", body="Ví dụ:\n\n```yaml\nid: STD-API-999\n```\n")
+        self.assertEqual(self.report().problems, [])
+
+
 class ReviewDateTest(RepoCase):
     def test_overdue_review(self):
         self.decision("INV-001", review_by="2026-12-20")

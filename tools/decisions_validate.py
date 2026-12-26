@@ -20,6 +20,8 @@ Danh mục subject (subjects.yml, nếu có)
   SUBJECT_VALUE    giá trị của rule nằm trong `values` của subject
 Phụ thuộc
   DEP_UNKNOWN, DEP_SELF, DEP_LAYER, DEP_SUPERSEDED, DEP_CYCLE, SUPERSEDED_BY
+Dẫn chiếu trong phần mô tả (bỏ qua khối code)
+  BODY_REF_UNKNOWN, BODY_REF_SUPERSEDED, BODY_REF_LAYER
 Invariant
   L1_NO_RULES   mỗi invariant có ít nhất một rule
   L1_LIMIT      số invariant không vượt limits.max_l1_decisions
@@ -46,6 +48,7 @@ import datetime as dt
 import difflib
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -528,6 +531,52 @@ def check_cycles(report: Report) -> None:
                 stack.pop()
 
 
+# ID quyết định, có thể kèm số rule, khi được nhắc trong phần mô tả.
+BODY_REF = re.compile(r"\b((?:INV|PRN|STD|SPEC|LOC)(?:-[A-Z][A-Z0-9]*)?-\d{3})(\.R\d+)?\b")
+# Khối code là ví dụ, không phải dẫn chiếu.
+CODE_FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+
+
+# Dòng trích dẫn "> ..." dùng để ghi nguồn gốc, không phải chỗ dựa vào.
+QUOTE_LINE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
+
+
+def check_body_references(report: Report) -> None:
+    """ID nhắc trong văn xuôi phải tồn tại, còn hiệu lực và không ở layer cao hơn."""
+    for d in report.decisions:
+        if d.status not in ("draft", "accepted"):
+            continue
+        text = CODE_FENCE.sub("", d.body)
+        refs = {m.groups(default="") for m in BODY_REF.finditer(text)}
+        relied_on = {m.groups(default="") for m in BODY_REF.finditer(QUOTE_LINE.sub("", text))}
+        for decision_id, rule_suffix in sorted(refs):
+            if decision_id == d.id and not rule_suffix:
+                continue
+            ref = decision_id + rule_suffix
+            target = report.index.get(decision_id)
+            if target is None or (rule_suffix and ref not in report.rules):
+                report.add(d.path, "BODY_REF_UNKNOWN", f"phần mô tả nhắc '{ref}' không tồn tại")
+                continue
+            if target.status == "superseded" and target.meta.get("superseded_by") != d.id:
+                report.add(
+                    d.path,
+                    "BODY_REF_SUPERSEDED",
+                    f"phần mô tả nhắc '{ref}' đã superseded",
+                )
+            if (
+                (decision_id, rule_suffix) in relied_on
+                and d.layer is not None
+                and target.layer is not None
+                and target.layer > d.layer
+            ):
+                report.add(
+                    d.path,
+                    "BODY_REF_LAYER",
+                    f"L{d.layer} không được dựa vào '{ref}' ở L{target.layer}: "
+                    "chỉ được nhắc tới layer thấp hơn hoặc bằng",
+                )
+
+
 # --------------------------------------------------------------------------
 # Danh mục subject
 # --------------------------------------------------------------------------
@@ -844,6 +893,7 @@ def validate(root: Path, today: dt.date | None = None, strict_dates: bool = Fals
     check_subjects(report)
     check_dependencies(report)
     check_cycles(report)
+    check_body_references(report)
     check_invariants(report)
     load_waivers(report, strict_dates)
     check_conflicts(report)
