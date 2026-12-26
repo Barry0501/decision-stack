@@ -14,6 +14,38 @@ Kho chỉ lo cấu trúc spec. Nó không kiểm tra code có làm đúng spec h
 | L4 | `L4-specs` | `SPEC-` | Quy tắc và hành vi của một module |
 | L5 | `L5-local` | `LOC-` | Quyết định cục bộ, gần code nhất |
 
+## Bảy layer nội dung của một spec
+
+Đây là cách chia **nội dung** của một spec theo người đọc. Nó khác với 5 layer
+L1–L5 ở trên, vốn chia quyết định theo **độ ưu tiên** khi xung đột. Các công cụ
+trong kho không kiểm tra cách chia bảy layer này.
+
+| # | Layer | Nội dung chính | Người đọc chính |
+| --- | --- | --- | --- |
+| 1 | Context / Business | Mục tiêu, vấn đề, stakeholder, phạm vi (in/out of scope), ràng buộc, KPI | PM, BA, khách hàng |
+| 2 | Functional (use case / flow) | Actor, user story, luồng chính, luồng ngoại lệ, acceptance criteria | PM, QA, dev |
+| 3 | Domain / Data | Entity, quan hệ, quy tắc nghiệp vụ, state machine, thuật ngữ (glossary) | BA, dev backend, QA |
+| 4 | Interface | API contract (request/response, mã lỗi, phân quyền), event, tích hợp bên thứ ba | Frontend, mobile, backend, QA |
+| 5 | Presentation (UI/UX) | Màn hình, trạng thái (loading/empty/error), validation, thông báo, i18n | Designer, FE, Flutter dev, QA |
+| 6 | Cross-cutting / NFR | Bảo mật, hiệu năng, logging, audit, khả năng mở rộng, tương thích | Dev, DevOps, security |
+| 7 | Decision & Traceability | Các quyết định kiến trúc và lý do (ADR), câu hỏi còn mở, ma trận truy vết yêu cầu → màn hình → API → test case | Cả team |
+
+### Tại sao chia như vậy
+
+1. **Tách mối quan tâm (separation of concerns).** Người làm business không cần
+   đọc schema DB. Dev không phải lục trong đoạn văn mô tả để tìm mã lỗi.
+2. **Mỗi layer thay đổi với tốc độ khác nhau.** Mục tiêu business ít đổi, còn
+   UI và API đổi liên tục. Tách ra thì sửa một nơi không kéo theo sửa lan.
+3. **Truy vết được.** Mỗi yêu cầu ở layer 2 trỏ xuống data, API, UI và test.
+   Khi QA chuyển bug ticket, dev biết ngay bug thuộc layer nào và spec nào đã
+   mô tả sai hoặc thiếu.
+4. **Phát hiện thiếu sót sớm.** Nếu một use case không có API tương ứng, hoặc
+   một API không có màn hình dùng đến, thì spec đang có lỗ hổng.
+5. **Làm song song.** FE, BE và QA có thể làm việc từ cùng một nguồn khi layer
+   Interface đã chốt, không cần chờ nhau.
+6. **Tái sử dụng.** Layer Domain, Interface và Cross-cutting có thể dùng lại
+   giữa các module, ví dụ chuẩn lỗi, chuẩn phân quyền, chuẩn đặt tên API.
+
 ## Cấu trúc
 
 ```text
