@@ -24,5 +24,4 @@ Các lựa chọn khác và lý do không chọn.
 ## Hệ quả
 
 - Quyết định nào ở layer cao hơn bị ảnh hưởng (xem `generated/precedence-graph.md`)?
-- Check nào phải thêm hoặc sửa?
-- Code nào phải đổi, và ai làm?
+- Waiver nào đang trỏ tới rule bị sửa?

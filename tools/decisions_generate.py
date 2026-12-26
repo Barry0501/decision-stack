@@ -3,7 +3,6 @@
 
   generated/precedence-graph.md        đồ thị depends_on theo layer
   generated/effective-rules/<module>.md  bộ quy tắc hiệu lực cuối cùng của từng module
-  generated/check-coverage.md          rule nào có check, check nào mồ côi
   generated/subjects.md                tra cứu danh mục subject và rule đang dùng
 
   python tools/decisions_generate.py           ghi file
@@ -120,10 +119,9 @@ def effective_rules(report: dv.Report, module: str) -> str:
             f"`{rule.subject}`",
             _requirement(rule),
             f"`{rule.id}`",
-            f"`{rule.check}`" if rule.check else "—",
         ]
         if lost_to:
-            not_in_force.append(row[:4] + [lost_to])
+            not_in_force.append(row + [lost_to])
         else:
             in_force.append(row + ["; ".join(notes) or "—"])
 
@@ -136,46 +134,12 @@ def effective_rules(report: dv.Report, module: str) -> str:
         f"## Đang hiệu lực ({len(in_force)})\n",
     ]
     if in_force:
-        out.append(_table(["Layer", "Subject", "Yêu cầu", "Rule", "Check", "Ghi chú"], in_force))
+        out.append(_table(["Layer", "Subject", "Yêu cầu", "Rule", "Ghi chú"], in_force))
     else:
         out.append("Chưa có rule nào.\n")
     if not_in_force:
         out.append(f"## Không có hiệu lực ({len(not_in_force)})\n")
         out.append(_table(["Layer", "Subject", "Yêu cầu", "Rule", "Lý do"], not_in_force))
-    return "\n".join(out)
-
-
-def check_coverage(report: dv.Report) -> str:
-    rules = sorted(report.effective_rules(), key=lambda r: (r.layer or 9, r.id))
-    covered = [r for r in rules if r.check]
-    referenced = {r.check for r in report.rules.values() if r.check}
-    orphans = [c for c in report.check_files() if c not in referenced]
-    out = [
-        HEADER + "# Độ phủ check\n",
-        f"{len(covered)}/{len(rules)} rule đang hiệu lực có check tự động trong repo này. "
-        "Rule còn lại ở layer bắt buộc phải được một test trong repo code gắn annotation "
-        "`@rule`; `tools/run_checks.py --target <code> --module <module>` kiểm tra việc đó.\n",
-        _table(
-            ["Layer", "Rule", "Subject", "Check"],
-            [
-                [
-                    f"L{r.layer}",
-                    f"`{r.id}`",
-                    f"`{r.subject}`",
-                    f"`{r.check}`"
-                    if r.check
-                    else (
-                        f"cần test gắn `@rule {r.id}` trong code"
-                        if r.layer in report.config.coverage_layers
-                        else "không bắt buộc"
-                    ),
-                ]
-                for r in rules
-            ],
-        ),
-        "## Check không gắn rule nào\n",
-        "\n".join(f"- `{c}`" for c in orphans) + "\n" if orphans else "Không có.\n",
-    ]
     return "\n".join(out)
 
 
@@ -212,7 +176,6 @@ def subjects_page(report: dv.Report) -> str:
 def render(report: dv.Report) -> dict[str, str]:
     files = {
         f"{GENERATED_DIR}/precedence-graph.md": precedence_graph(report),
-        f"{GENERATED_DIR}/check-coverage.md": check_coverage(report),
     }
     for module in sorted(report.config.modules):
         files[f"{GENERATED_DIR}/effective-rules/{module}.md"] = effective_rules(report, module)

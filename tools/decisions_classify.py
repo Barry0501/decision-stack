@@ -125,7 +125,6 @@ def signals(report: dv.Report, d: dv.Decision, with_git: bool = True) -> dict:
         "scope": d.scope,
         "scope_modules": len(cfg.modules_covered(d.scope)),
         "in_degree": in_degree,
-        "has_check": any(r.check for r in d.rules),
         "keywords": {
             f"L{layer}": [w.strip() for w in words if w in text]
             for layer, words in KEYWORDS.items()
@@ -149,7 +148,7 @@ def heuristic_layers(report: dv.Report, d: dv.Decision, sig: dict) -> list[int]:
     cross_cutting = any(tag in cfg.domains for tag in d.scope) or sig["scope_modules"] >= 2
     keywords = sig["keywords"]
     plausible: set[int] = set()
-    if sig["sensitive_subjects"] or ("L1" in keywords and sig["has_check"]):
+    if sig["sensitive_subjects"] or "L1" in keywords:
         plausible.add(1)
     if whole_system:
         plausible |= {2, 3}

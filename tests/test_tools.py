@@ -13,7 +13,6 @@ import decisions_classify as dc  # noqa: E402
 import decisions_generate as dg  # noqa: E402
 import decisions_process as dp  # noqa: E402
 import decisions_validate as dv  # noqa: E402
-import run_checks as rc  # noqa: E402
 from test_decisions_validate import TODAY, R, RepoCase  # noqa: E402
 
 
@@ -56,11 +55,10 @@ class GenerateTest(RepoCase):
         # billing không có lĩnh vực mobile nên rule chung vẫn hiệu lực ở đó.
         self.assertNotIn("Không có hiệu lực", files["generated/effective-rules/billing.md"])
 
-    def test_graph_and_coverage(self):
+    def test_graph(self):
         self.base()
         files = dg.render(self.report())
         self.assertIn("PRN_001 --> INV_001", files["generated/precedence-graph.md"])
-        self.assertIn("1/1 rule", files["generated/check-coverage.md"])
 
     def test_subjects_page_lists_usage(self):
         (self.root / dv.SUBJECTS_FILE).write_text(
@@ -144,111 +142,6 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual(problems, [])
         problems = dp.check_process([("M", self.L1), ("A", self.ADR)], {"arch-approved"}, {self.ADR: "INV-001"}, config)
         self.assertEqual(problems, [])
-
-
-class RunChecksTest(RepoCase):
-    def test_sample_checks_pass_on_good_fixture_and_fail_on_bad(self):
-        base = ["--root", str(REPO), "--today", TODAY.isoformat(), "--strict", "--module", "orders", "--target"]
-        code, output = quiet(rc.main, base + [str(REPO / "tests/fixtures/good-app")])
-        self.assertEqual(code, 0, output)
-        code, output = quiet(rc.main, base + [str(REPO / "tests/fixtures/bad-app")])
-        self.assertEqual(code, 1)
-        for expected in ("thiếu CHECK (balance >= 0)", "không yêu cầu xác thực", "application/problem+json",
-                         "@rule STD-API-999.R1", "CHƯA PHỦ SPEC-ORD-004.R2", "chưa phủ LOC-ORD-022.R1"):
-            self.assertIn(expected, output)
-
-    def failing_standard(self):
-        self.config()
-        self.decision("INV-001")
-        self.check_file("checks/L3/fail.py", "import sys\nprint('sai định dạng')\nsys.exit(1)\n")
-        self.decision("STD-API-001", scope=["api"], rules=[R("STD-API-001.R1", "api.error.format", check="checks/L3/fail.py")])
-        (self.root / "app").mkdir()
-        return ["--root", str(self.root), "--today", TODAY.isoformat(), "--target", str(self.root / "app")]
-
-    def test_failing_check_fails_the_run(self):
-        code, output = quiet(rc.main, self.failing_standard())
-        self.assertEqual(code, 1)
-        self.assertIn("VI PHẠM checks/L3/fail.py (STD-API-001.R1)", output)
-        self.assertIn("sai định dạng", output)
-
-    def test_module_waiver_excuses_failure_until_it_expires(self):
-        args = self.failing_standard()
-        self.waiver(granted_to="orders")
-        code, output = quiet(rc.main, args + ["--module", "orders"])
-        self.assertEqual(code, 0, output)
-        self.assertIn("MIỄN", output)
-        self.assertEqual(quiet(rc.main, args + ["--module", "billing"])[0], 1)
-        self.waiver(granted_to="orders", expires="2026-01-01")
-        self.assertEqual(quiet(rc.main, args + ["--module", "orders"])[0], 1)
-
-    def coverage_repo(self):
-        self.config()
-        self.decision("INV-001")
-        self.decision("SPEC-ORD-001", scope=["orders"], rules=[R("SPEC-ORD-001.R1", "orders.approval.role")])
-        self.decision("SPEC-BIL-001", scope=["billing"], rules=[R("SPEC-BIL-001.R1", "billing.invoice.number")])
-        self.decision("LOC-ORD-001", scope=["orders"], rules=[R("LOC-ORD-001.R1", "orders.list.page_size")])
-        self.app = self.root / "app"
-        self.app.mkdir()
-        return ["--root", str(self.root), "--today", TODAY.isoformat(), "--target", str(self.app)]
-
-    def test_required_layer_rule_without_evidence_fails(self):
-        args = self.coverage_repo() + ["--module", "orders"]
-        code, output = quiet(rc.main, args)
-        self.assertEqual(code, 1)
-        self.assertIn("Độ phủ (module orders): 1/3", output)
-        self.assertIn("CHƯA PHỦ SPEC-ORD-001.R1", output)
-        self.assertIn("chưa phủ LOC-ORD-001.R1", output)  # L5 không bắt buộc
-        self.assertNotIn("SPEC-BIL-001.R1", output)  # rule của module khác
-        self.assertEqual(quiet(rc.main, args + ["--no-coverage"])[0], 0)
-
-    def test_annotated_test_counts_as_evidence(self):
-        args = self.coverage_repo() + ["--module", "orders"]
-        (self.app / "approval_test.py").write_text("# @rule SPEC-ORD-001.R1\n", encoding="utf-8")
-        code, output = quiet(rc.main, args)
-        self.assertEqual(code, 0, output)
-        self.assertIn("Độ phủ (module orders): 2/3", output)
-
-    def test_without_module_every_rule_is_in_scope(self):
-        args = self.coverage_repo()
-        (self.app / "approval_test.py").write_text("# @rule SPEC-ORD-001.R1\n", encoding="utf-8")
-        code, output = quiet(rc.main, args)
-        self.assertEqual(code, 1)
-        self.assertIn("CHƯA PHỦ SPEC-BIL-001.R1", output)
-
-    def test_required_layers_are_configurable(self):
-        args = self.coverage_repo() + ["--module", "orders"]
-        self.config(coverage={"required_layers": [1, 5]})
-        code, output = quiet(rc.main, args)
-        self.assertEqual(code, 1)
-        self.assertIn("CHƯA PHỦ LOC-ORD-001.R1", output)
-        self.assertIn("chưa phủ SPEC-ORD-001.R1", output)
-
-    def test_overridden_and_waived_rules_need_no_evidence(self):
-        self.config()
-        self.decision("INV-001")
-        self.check_file("checks/L3/ok.py")
-        self.decision("STD-API-001", scope=["api"], rules=[R("STD-API-001.R1", "api.error.format", value="rfc7807", check="checks/L3/ok.py")])
-        self.decision("SPEC-ORD-001", scope=["orders"], status="accepted",
-                      rules=[R("SPEC-ORD-001.R1", "api.error.format", "VALUE", "legacy")])
-        self.decision("SPEC-ORD-002", scope=["orders"], rules=[R("SPEC-ORD-002.R1", "orders.export.limit")])
-        (self.root / "app").mkdir()
-        self.waiver("WVR-2026-002", target_rule="SPEC-ORD-002.R1", granted_to="orders")
-        args = ["--root", str(self.root), "--today", TODAY.isoformat(), "--target", str(self.root / "app"), "--module", "orders"]
-        code, output = quiet(rc.main, args)
-        # SPEC-ORD-001.R1 bị STD ghi đè nên không cần bằng chứng; SPEC-ORD-002.R1 được miễn.
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("CHƯA PHỦ", output)
-
-    def test_unsupported_check_type_is_skipped_unless_strict(self):
-        self.decision("INV-001")
-        self.check_file("checks/L3/errors.rego", "package x\n")
-        self.decision("STD-API-001", rules=[R("STD-API-001.R1", "api.error.format", check="checks/L3/errors.rego")])
-        (self.root / "app").mkdir()
-        args = ["--root", str(self.root), "--target", str(self.root / "app")]
-        code, output = quiet(rc.main, args)
-        self.assertEqual(code, 0)
-        self.assertIn("BỎ QUA", output)
-        self.assertEqual(quiet(rc.main, args + ["--strict"])[0], 1)
 
 
 class ClassifyTest(RepoCase):

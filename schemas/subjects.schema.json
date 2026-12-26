@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://decision-stack.local/schemas/subjects.schema.json",
   "title": "Subject catalog",
   "description": "Danh mục subject dùng chung (subjects.yml).",
   "type": "object",

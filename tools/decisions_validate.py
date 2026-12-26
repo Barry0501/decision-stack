@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kiểm tra kho quyết định: cấu trúc, waiver, check và xung đột giữa các rule.
+"""Kiểm tra kho quyết định: cấu trúc, waiver và xung đột giữa các rule.
 
 Cấu trúc
   FRONTMATTER   file có front matter YAML hợp lệ
@@ -20,12 +20,9 @@ Danh mục subject (subjects.yml, nếu có)
   SUBJECT_VALUE    giá trị của rule nằm trong `values` của subject
 Phụ thuộc
   DEP_UNKNOWN, DEP_SELF, DEP_LAYER, DEP_SUPERSEDED, DEP_CYCLE, SUPERSEDED_BY
-Check
-  CHECK_MISSING file trong trường check tồn tại
+Invariant
   L1_NO_RULES   mỗi invariant có ít nhất một rule
-  L1_CHECK      mỗi rule L1 có check
   L1_LIMIT      số invariant không vượt limits.max_l1_decisions
-  CHECK_ORPHAN  (cảnh báo) file trong checks/ không gắn rule nào
 Waiver
   WAIVER_SCHEMA, WAIVER_ID, WAIVER_TARGET, WAIVER_GRANTEE
   WAIVER_L1     không có waiver cho rule L1
@@ -92,9 +89,6 @@ class Config:
     protected_layers: tuple[int, ...] = (1, 2)
     required_label: str = "low-layer-change"
     adr_dir: str = "adr"
-    # Rule ở các layer này phải có bằng chứng trên code: `check` hoặc test gắn @rule.
-    coverage_layers: tuple[int, ...] = (1, 2, 3, 4)
-
     @property
     def has_registry(self) -> bool:
         return bool(self.modules or self.domains)
@@ -141,7 +135,6 @@ class Rule:
     subject: str
     modality: str
     value: object
-    check: str | None
     decision: "Decision"
 
     @property
@@ -275,20 +268,6 @@ class Report:
     def active_waivers(self) -> list[Waiver]:
         return [w for w in self.waivers if w.active(self.today)]
 
-    def check_files(self) -> list[str]:
-        """Các file check có thể gắn vào rule, đường dẫn tương đối so với root."""
-        base = self.root / "checks"
-        if not base.is_dir():
-            return []
-        found = []
-        for file in sorted(base.rglob("*")):
-            rel = file.relative_to(base)
-            hidden = any(p.startswith((".", "_")) for p in rel.parts)
-            if file.is_file() and not hidden and not file.name.lower().startswith("readme"):
-                found.append(file.relative_to(self.root).as_posix())
-        return found
-
-
 # --------------------------------------------------------------------------
 # Đọc file
 # --------------------------------------------------------------------------
@@ -343,7 +322,6 @@ def load_config(root: Path) -> Config:
     default = Config()
     limits = data.get("limits") or {}
     process = data.get("process") or {}
-    coverage = data.get("coverage") or {}
     modules = data.get("modules") or {}
     return Config(
         max_l1_decisions=int(limits.get("max_l1_decisions", default.max_l1_decisions)),
@@ -353,7 +331,6 @@ def load_config(root: Path) -> Config:
         protected_layers=tuple(process.get("protected_layers", default.protected_layers)),
         required_label=str(process.get("required_label", default.required_label)),
         adr_dir=str(process.get("adr_dir", default.adr_dir)).strip("/"),
-        coverage_layers=tuple(coverage.get("required_layers", default.coverage_layers)),
     )
 
 
@@ -399,14 +376,12 @@ def load_decisions(report: Report, validator: Draft202012Validator) -> None:
             if not isinstance(raw, dict):
                 continue
             if all(isinstance(raw.get(k), str) for k in ("id", "subject", "modality")):
-                check = raw.get("check")
                 decision.rules.append(
                     Rule(
                         id=raw["id"],
                         subject=raw["subject"],
                         modality=raw["modality"],
                         value=raw.get("value"),
-                        check=check if isinstance(check, str) else None,
                         decision=decision,
                     )
                 )
@@ -651,37 +626,15 @@ def check_subjects(report: Report) -> None:
 
 
 # --------------------------------------------------------------------------
-# Check (bước 4)
+# Invariant
 # --------------------------------------------------------------------------
 
 
-def check_checks(report: Report) -> None:
-    referenced: set[str] = set()
-    live_l1 = []
-    for d in report.decisions:
-        live = d.status in LIVE_STATUSES
-        if d.layer == 1 and live:
-            live_l1.append(d)
-            if not d.rules:
-                report.add(
-                    d.path,
-                    "L1_NO_RULES",
-                    "invariant phải có ít nhất một rule có cấu trúc để máy kiểm chứng được",
-                )
-        for rule in d.rules:
-            if rule.check is None:
-                if d.layer == 1 and live:
-                    report.add(
-                        d.path,
-                        "L1_CHECK",
-                        f"rule '{rule.id}' thuộc L1 nên bắt buộc có 'check' chạy được",
-                    )
-                continue
-            referenced.add(rule.check)
-            if not (report.root / rule.check).is_file():
-                report.add(
-                    d.path, "CHECK_MISSING", f"rule '{rule.id}': không tìm thấy file '{rule.check}'"
-                )
+def check_invariants(report: Report) -> None:
+    live_l1 = [d for d in report.decisions if d.layer == 1 and d.status in LIVE_STATUSES]
+    for d in live_l1:
+        if not d.rules:
+            report.add(d.path, "L1_NO_RULES", "invariant phải có ít nhất một rule có cấu trúc")
 
     limit = report.config.max_l1_decisions
     if len(live_l1) > limit:
@@ -691,9 +644,6 @@ def check_checks(report: Report) -> None:
             f"có {len(live_l1)} invariant, vượt giới hạn {limit} "
             f"(limits.max_l1_decisions trong {CONFIG_FILE}). Giữ L1 thật ít và thật rõ.",
         )
-    for check in report.check_files():
-        if check not in referenced:
-            report.add(check, "CHECK_ORPHAN", "check này không gắn với rule nào", "warning")
 
 
 # --------------------------------------------------------------------------
@@ -894,7 +844,7 @@ def validate(root: Path, today: dt.date | None = None, strict_dates: bool = Fals
     check_subjects(report)
     check_dependencies(report)
     check_cycles(report)
-    check_checks(report)
+    check_invariants(report)
     load_waivers(report, strict_dates)
     check_conflicts(report)
     check_review_dates(report, strict_dates)

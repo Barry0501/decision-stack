@@ -26,4 +26,4 @@ Hỏi lần lượt, câu nào trả lời "có" đầu tiên thì dừng. Ghi �
 
 - [ ] Có ADR trong `adr/ADR-NNNN-<tên>.md`, nhắc tới ID của từng quyết định bị sửa
 - [ ] Người có quyền duyệt đã gắn label `low-layer-change`
-- [ ] Rule L1 mới có `check` chạy được
+- [ ] Rule L1 mới viết đủ rõ để kiểm chứng được
