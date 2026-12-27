@@ -5,12 +5,14 @@ import unicodedata
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tests"))
 
 import decisions_classify as dc  # noqa: E402
+import decisions_eval as de  # noqa: E402
 import decisions_generate as dg  # noqa: E402
 import decisions_process as dp  # noqa: E402
 import decisions_validate as dv  # noqa: E402
@@ -270,6 +272,52 @@ class ClassifyTest(RepoCase):
 
         client.messages.create = lambda **kw: SimpleNamespace(stop_reason="refusal", content=[])
         self.assertIn("error", dc.llm_suggestion(report.index["SPEC-ORD-001"], [], client, dc.DEFAULT_MODEL))
+
+
+class EvalTest(RepoCase):
+    def gold(self):
+        self.config()
+        self.decision("INV-001", layer_confirmed_by="an")
+        self.decision("STD-API-001", scope=["*"], layer_confirmed_by="an",
+                      rules=[R("STD-API-001.R1", "api.page.size", "VALUE", 50)])
+        self.decision("STD-API-002", scope=["*"], rules=[R("STD-API-002.R1", "api.sort.order", "VALUE", "asc")])
+
+    def test_only_confirmed_decisions_are_scored(self):
+        self.gold()
+        result = de.evaluate(self.report())
+        self.assertEqual([d.id for d in result["gold"]], ["INV-001", "STD-API-001"])
+        self.assertNotIn("llm", result["sources"])
+
+    def test_llm_examples_leave_out_the_decision_being_scored(self):
+        self.gold()
+        seen = {}
+
+        def fake(d, examples, client, model):
+            seen[d.id] = [e.id for e in examples]
+            return {"layer": d.layer, "reason": ""}
+
+        anthropic = SimpleNamespace(Anthropic=lambda: None)
+        with mock.patch.dict(sys.modules, {"anthropic": anthropic}), mock.patch.object(dc, "llm_suggestion", fake):
+            report = self.report()
+            de.evaluate(report, dc.make_llm(report, "m"))
+        self.assertEqual(seen, {"INV-001": ["STD-API-001"], "STD-API-001": ["INV-001"]})
+
+    def test_wrong_direction_and_errors(self):
+        self.gold()
+        answers = {"INV-001": {"layer": 3, "reason": ""}, "STD-API-001": {"error": "hỏng"}}
+        result = de.evaluate(self.report(), llm=lambda d: answers[d.id])
+        llm = de.score(result["sources"]["llm"]["answers"])
+        self.assertEqual((llm["total"], llm["correct"], llm["too_low"], llm["too_high"]), (1, 0, 0, 1))
+        text = de.render(result)
+        self.assertIn("sai INV-001: đúng là L1, trả lời L3", text)
+        self.assertIn("bỏ qua STD-API-001: hỏng", text)
+
+    def test_cli_without_confirmed_decisions(self):
+        self.config()
+        self.base()
+        code, output = quiet(de.main, ["--root", str(self.root), "--today", TODAY.isoformat()])
+        self.assertEqual(code, 0)
+        self.assertIn("không có gì để đo", output)
 
 
 if __name__ == "__main__":

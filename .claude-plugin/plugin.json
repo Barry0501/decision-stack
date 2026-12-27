@@ -1,6 +1,6 @@
 {
   "name": "decision-stack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kho quyết định phân cấp 5 layer, kiểm tra bằng CI. Cài vào thư mục decision-stack/ của bất kỳ dự án nào.",
   "author": { "name": "Barry0501" },
   "repository": "https://github.com/Barry0501/decision-stack",
