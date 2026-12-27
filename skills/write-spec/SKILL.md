@@ -19,9 +19,35 @@ Thư mục kho (gọi là `KHO`) là `decision-stack/` ở gốc dự án, hoặ
 ### Khi viết
 
 - File đích: `KHO/decisions/L4-specs/<module>/SPEC-<MÃ>-<số>-<tên>.md`.
-- Front matter theo `KHO/schemas/decision.schema.json`, lấy một SPEC đang có làm mẫu: `id`, `title`, `layer: 4`, `status`, `date`, `owners`, `scope`, `depends_on`, `rules`.
+- Tên file bắt đầu bằng đúng `id`. Front matter theo `KHO/schemas/decision.schema.json`; khung tối thiểu:
+
+```yaml
+---
+id: SPEC-ABC-001
+title: "Tên feature"
+layer: 4
+status: draft
+date: YYYY-MM-DD
+owners: [người phụ trách]
+scope: [ten-module]
+depends_on: [STD-XXX-001]
+rubric:
+  harmful_if_violated: false
+  machine_checkable: false
+  cross_module_guidance: false
+  shared_convention: false
+  single_module_behavior: true
+rules:
+  - id: SPEC-ABC-001.R1
+    subject: namespace.chu-the.thuoc-tinh
+    modality: VALUE
+    value: giá trị
+---
+```
+
+- `depends_on` **bắt buộc có ít nhất một** quyết định ở L4 trở xuống. Kho chưa có quyết định nào phù hợp thì dừng, nói rõ, và đề xuất một chuẩn ở dạng `draft` để người dùng duyệt; không trỏ bừa cho đủ.
 - Quyết định mới để `status: draft`. Người soạn không tự chuyển sang `accepted`, không tự điền `layer_confirmed_by`.
-- `rules` chỉ ghi các quy tắc phát biểu được thành một chủ đề (`subject`) và một yêu cầu; nội dung phải khớp phần văn xuôi. Tra `KHO/generated/subjects.md` trước khi thêm chủ đề mới vào `KHO/subjects.yml`.
+- `rules` chỉ ghi các quy tắc phát biểu được thành một chủ đề (`subject`) và một yêu cầu; nội dung phải khớp phần văn xuôi. Tra `KHO/generated/subjects.md` trước; chủ đề mới phải khai trong `subjects` của `KHO/subjects.yml` kèm `description`, và đoạn đầu của nó phải có trong `namespaces`.
 - Feature thuộc module mới thì khai module trong `KHO/decision-stack.yml`.
 - Điền `rubric`. Chạy `decisions_classify.py`; chủ đề nhạy cảm (tiền, xác thực, dữ liệu cá nhân) sẽ đòi người có quyền duyệt xác nhận layer: báo người dùng, không tự xác nhận.
 - Quy tắc đã có ở `INV-`, `PRN-`, `STD-` thì không chép lại: ghi "Theo `<ID>`" và thêm vào `depends_on`. Mục 3.2 và 3.3 của template vẫn giữ, nội dung là tham chiếu.
@@ -80,10 +106,10 @@ Kết quả nghiệm thu, sai lệch so với code, vị trí code (mục 5.2 v�
 4.1 Lỗi và thông báo (tình huống, người dùng nhận được gì). 4.2 Tình huống: dữ liệu rỗng, nhập sai, thiếu quyền, mất mạng, bấm hai lần. 4.3 Hiệu năng theo khối lượng thật. 4.4 Bảo mật. 4.5 Triển khai, quay lui, sao lưu, giám sát. 4.6 Excel, báo cáo, in.
 
 ### 5. Nghiệm thu, khoảng trống và câu hỏi mở
-5.1 Tiêu chí nghiệm thu (mã, cho trước/khi, thì, quy tắc liên quan), phủ mọi nhóm chức năng và đường lỗi. 5.2 Sai lệch và lỗi nghi ngờ (mức, vị trí code). 5.3 Câu hỏi mở và người quyết. 
+5.1 Tiêu chí nghiệm thu (mã, cho trước/khi, thì, quy tắc liên quan), phủ mọi nhóm chức năng và đường lỗi. 5.2 Sai lệch và lỗi nghi ngờ (chỉ ghi đường dẫn tới báo cáo). 5.3 Câu hỏi mở và người quyết. 
 
 ### Phụ lục
-A. File code. B. Kết quả kiểm kê checklist.
+A. File code (ghi "Không áp dụng"). B. Kết quả kiểm kê checklist.
 
 ## Checklist kiểm kê
 
