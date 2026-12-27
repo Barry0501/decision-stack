@@ -13,6 +13,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "scripts"))
 
 import decisions_validate as dv  # noqa: E402
+import check_version  # noqa: E402
 import install  # noqa: E402
 
 
@@ -73,6 +74,17 @@ class InstallTest(unittest.TestCase):
         finally:
             os.chdir(previous)
         self.assertIn("file=decision-stack/decisions/a.md,", out.getvalue())
+
+
+class VersionTest(unittest.TestCase):
+    def test_shipped_changes_need_a_higher_version(self):
+        self.assertIsNotNone(check_version.problem(["tools/decisions_ledger.py"], "0.3.0", "0.3.0"))
+        self.assertIsNotNone(check_version.problem(["commands/save.md"], "0.3.0", "0.2.9"))
+        self.assertIsNone(check_version.problem(["tools/decisions_ledger.py"], "0.9.0", "0.10.0"))
+
+    def test_other_changes_do_not(self):
+        changed = ["README.md", "tests/test_tools.py", "decisions/L1-invariants/INV-001-x.md", "scripts/check_version.py"]
+        self.assertIsNone(check_version.problem(changed, "0.3.0", "0.3.0"))
 
 
 if __name__ == "__main__":
