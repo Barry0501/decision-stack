@@ -22,4 +22,16 @@ python3 decision-stack/tools/decisions_generate.py
 python3 decision-stack/tools/decisions_validate.py
 ```
 
-4. Tóm tắt `git diff --stat`, lỗi mới (nếu có), và các file ở gốc dự án khác mẫu. Không tự commit.
+4. Sổ cái: nếu `decision-stack/decision-stack.yml` chưa có `ledger: true`, hỏi người dùng có muốn bật không. Đồng ý thì thêm dòng đó, rồi mở sổ và sinh lại:
+
+```bash
+python3 decision-stack/tools/decisions_ledger.py record --all --reason "Mở sổ"
+```
+
+```bash
+python3 decision-stack/tools/decisions_generate.py
+```
+
+Đồng thời gợi ý thêm `ledger/|` vào mẫu `files:` của pre-commit ở gốc dự án.
+
+5. Tóm tắt `git diff --stat`, lỗi mới (nếu có), và các file ở gốc dự án khác mẫu. Không tự commit.

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ledger entry",
+  "description": "Một mục sổ cái ledger/<ID>/NNNN.yml. Do tools/decisions_ledger.py ghi, không sửa sau khi merge.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["date", "decision", "event", "by", "reason", "status", "layer_confirmed_by", "rules", "content_hash"],
+  "properties": {
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "decision": { "type": "string", "pattern": "^(INV|PRN|STD|SPEC|LOC)(-[A-Z][A-Z0-9]*)?-[0-9]{3}$" },
+    "event": { "enum": ["opened", "accepted", "amended", "confirmed", "superseded", "deprecated", "removed"] },
+    "by": { "type": "string", "minLength": 1 },
+    "reason": { "type": "string", "minLength": 5 },
+    "status": { "type": ["string", "null"] },
+    "layer_confirmed_by": { "type": ["string", "null"] },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "subject", "modality"],
+        "properties": {
+          "id": { "type": "string" },
+          "subject": { "type": "string" },
+          "modality": { "type": "string" },
+          "value": { "type": ["string", "number", "boolean"] }
+        }
+      }
+    },
+    "content_hash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+  }
+}

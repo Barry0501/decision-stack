@@ -19,6 +19,7 @@ Hỏi lần lượt, câu nào trả lời "có" đầu tiên thì dừng. Ghi �
 
 - [ ] `python tools/decisions_validate.py` không có lỗi
 - [ ] Subject mới (nếu có) đã được thêm vào `subjects.yml`, sau khi tìm trong `generated/subjects.md` và không thấy tên tương đương
+- [ ] Quyết định `accepted` bị thêm hoặc đổi đã được ghi sổ: `python tools/decisions_ledger.py record <ID> --reason "..."`
 - [ ] Đã chạy `python tools/decisions_generate.py` và commit thư mục `generated/`
 - [ ] `python tools/decisions_classify.py` không còn quyết định cần người xác nhận
 

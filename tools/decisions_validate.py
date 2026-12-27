@@ -35,6 +35,10 @@ Xung đột
   OVERRIDDEN    (cảnh báo) rule thua trong cùng layer do tie-breaker
 Thời hạn
   REVIEW_OVERDUE (cảnh báo, lỗi khi --strict-dates) review_by đã qua
+Sổ cái (kiểm khi decision-stack.yml có `ledger: true`)
+  DATE_MISSING  quyết định accepted thiếu date, hoặc waiver thiếu approved_on
+  LEDGER_MISSING, LEDGER_STALE, LEDGER_ORPHAN  sổ không khớp quyết định
+  LEDGER        mục sổ sai định dạng, đứt số thứ tự hoặc lùi ngày (luôn kiểm)
 
 Cách dùng:
   python tools/decisions_validate.py [--root .] [--format text|github] [--strict-dates]
@@ -46,6 +50,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -68,6 +73,9 @@ LAYER_PREFIX = {1: "INV", 2: "PRN", 3: "STD", 4: "SPEC", 5: "LOC"}
 LIVE_STATUSES = ("draft", "accepted")
 CONFIG_FILE = "decision-stack.yml"
 SUBJECTS_FILE = "subjects.yml"
+LEDGER_DIR = "ledger"
+# Quyết định ở các trạng thái này phải có mục sổ cái; draft thì không.
+LEDGER_STATUSES = ("accepted", "superseded", "deprecated")
 
 
 # --------------------------------------------------------------------------
@@ -92,6 +100,7 @@ class Config:
     protected_layers: tuple[int, ...] = (1, 2)
     required_label: str = "low-layer-change"
     adr_dir: str = "adr"
+    ledger: bool = False  # bắt buộc ghi sổ cái và ghi ngày
     @property
     def has_registry(self) -> bool:
         return bool(self.modules or self.domains)
@@ -158,6 +167,7 @@ class Decision:
     meta: dict
     body: str = ""
     schema_ok: bool = False
+    content_hash: str = ""
     rules: list[Rule] = field(default_factory=list)
 
     @property
@@ -239,6 +249,8 @@ class Report:
     waivers: list[Waiver] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
     resolutions: list[Resolution] = field(default_factory=list)
+    # Sổ cái: {ID quyết định: các mục theo thứ tự ghi}.
+    ledger: dict[str, list[dict]] = field(default_factory=dict)
     index: dict[str, Decision] = field(default_factory=dict)
     rules: dict[str, Rule] = field(default_factory=dict)
     # Danh mục subject: {tên chuẩn: mô tả, aliases, values}. None nếu repo chưa có subjects.yml.
@@ -334,6 +346,7 @@ def load_config(root: Path) -> Config:
         protected_layers=tuple(process.get("protected_layers", default.protected_layers)),
         required_label=str(process.get("required_label", default.required_label)),
         adr_dir=str(process.get("adr_dir", default.adr_dir)).strip("/"),
+        ledger=data.get("ledger") is True,
     )
 
 
@@ -360,12 +373,14 @@ def load_decisions(report: Report, validator: Draft202012Validator) -> None:
                 "file phải nằm trong một thư mục layer: " + ", ".join(LAYER_DIRS),
             )
         try:
-            meta, body = parse_front_matter(file.read_text(encoding="utf-8"))
+            text = file.read_text(encoding="utf-8")
+            meta, body = parse_front_matter(text)
         except (ValueError, UnicodeDecodeError) as exc:
             report.add(rel, "FRONTMATTER", str(exc))
             continue
 
         decision = Decision(path=rel, dir_layer=dir_layer, meta=meta, body=body)
+        decision.content_hash = content_hash(text)
         errors = sorted(validator.iter_errors(meta), key=lambda e: list(e.absolute_path))
         for error in errors:
             report.add(rel, "SCHEMA", f"{_schema_path(error)}: {error.message}")
@@ -389,6 +404,107 @@ def load_decisions(report: Report, validator: Draft202012Validator) -> None:
                     )
                 )
         report.decisions.append(decision)
+
+
+# --------------------------------------------------------------------------
+# Sổ cái: mỗi mục là một file ledger/<ID>/NNNN.yml, chỉ ghi thêm
+# --------------------------------------------------------------------------
+
+
+def content_hash(text: str) -> str:
+    """Mã băm không đổi theo kiểu xuống dòng hay khoảng trắng cuối dòng."""
+    normalized = "\n".join(line.rstrip() for line in text.splitlines()).rstrip("\n")
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def snapshot(d: Decision) -> dict:
+    """Những gì sổ cái chụp lại của một quyết định tại thời điểm ghi."""
+    rules = []
+    for r in d.rules:
+        rule = {"id": r.id, "subject": r.subject, "modality": r.modality}
+        if r.value is not None:
+            rule["value"] = r.value
+        rules.append(rule)
+    confirmed = d.meta.get("layer_confirmed_by")
+    return {
+        "status": d.status,
+        "layer_confirmed_by": confirmed if isinstance(confirmed, str) else None,
+        "rules": rules,
+        "content_hash": d.content_hash,
+    }
+
+
+def load_ledger(report: Report) -> None:
+    ledger_dir = report.root / LEDGER_DIR
+    if not ledger_dir.is_dir():
+        return
+    validator = _load_schema(report.root, "ledger.schema.json")
+    for file in sorted(ledger_dir.rglob("*")):
+        if not file.is_file() or file.name.startswith("."):
+            continue
+        rel = file.relative_to(report.root).as_posix()
+        parts = file.relative_to(ledger_dir).parts
+        if len(parts) != 2 or not re.fullmatch(r"\d{4}\.yml", parts[1]):
+            report.add(rel, "LEDGER", f"mục sổ cái phải có dạng {LEDGER_DIR}/<ID>/NNNN.yml")
+            continue
+        try:
+            entry = _plain(yaml.safe_load(file.read_text(encoding="utf-8")))
+        except (yaml.YAMLError, UnicodeDecodeError, ValueError) as exc:
+            report.add(rel, "LEDGER", f"không đọc được: {exc}")
+            continue
+        errors = sorted(validator.iter_errors(entry), key=lambda e: list(e.absolute_path))
+        for error in errors:
+            report.add(rel, "LEDGER", f"{_schema_path(error)}: {error.message}")
+        if errors:
+            continue
+        if entry["decision"] != parts[0]:
+            report.add(rel, "LEDGER", f"mục ghi cho '{entry['decision']}' nhưng nằm trong thư mục '{parts[0]}'")
+            continue
+        if parse_date(entry["date"]) is None:
+            report.add(rel, "LEDGER", f"date: '{entry['date']}' không phải ngày hợp lệ")
+            continue
+        entry["seq"] = int(parts[1][:4])
+        entry["path"] = rel
+        report.ledger.setdefault(parts[0], []).append(entry)
+
+    for decision_id, entries in report.ledger.items():
+        entries.sort(key=lambda e: e["seq"])
+        for number, entry in enumerate(entries, start=1):
+            if entry["seq"] != number:
+                report.add(entry["path"], "LEDGER", f"số thứ tự phải liên tục: thiếu mục {number:04d}")
+                break
+        for previous, entry in zip(entries, entries[1:]):
+            if entry["date"] < previous["date"]:
+                report.add(entry["path"], "LEDGER", f"ngày {entry['date']} sớm hơn mục trước ({previous['date']})")
+
+
+def check_ledger(report: Report) -> None:
+    """Mỗi quyết định phải khớp với mục sổ cái mới nhất của nó."""
+    if not report.config.ledger:
+        return
+    record = "python tools/decisions_ledger.py record"
+    for d in report.index.values():
+        if d.status == "accepted" and not d.meta.get("date"):
+            report.add(d.path, "DATE_MISSING", "quyết định accepted phải có 'date'")
+        entries = report.ledger.get(d.id)
+        if not entries:
+            if d.status in LEDGER_STATUSES:
+                report.add(d.path, "LEDGER_MISSING", f"chưa có mục sổ cái: {record} {d.id} --reason \"...\"")
+            continue
+        latest = entries[-1]
+        if any(latest.get(key) != value for key, value in snapshot(d).items()):
+            report.add(
+                d.path,
+                "LEDGER_STALE",
+                f"đã đổi so với {latest['path']}: {record} {d.id} --reason \"...\"",
+            )
+    for decision_id, entries in report.ledger.items():
+        if decision_id not in report.index and entries[-1]["event"] != "removed":
+            report.add(
+                entries[-1]["path"],
+                "LEDGER_ORPHAN",
+                f"'{decision_id}' không còn file: {record} {decision_id} --reason \"...\"",
+            )
 
 
 # --------------------------------------------------------------------------
@@ -727,6 +843,10 @@ def load_waivers(report: Report, strict_dates: bool) -> None:
         if len(report.errors) > before:
             continue
 
+        if report.config.ledger and not waiver.meta.get("approved_on"):
+            report.add(rel, "DATE_MISSING", "waiver phải ghi 'approved_on' (ngày duyệt)")
+        if waiver.meta.get("approved_on") and parse_date(waiver.meta["approved_on"]) is None:
+            report.add(rel, "DATE", f"approved_on: '{waiver.meta['approved_on']}' không phải ngày hợp lệ")
         if waiver.id != file.stem:
             report.add(rel, "WAIVER_ID", f"tên file phải là '{waiver.id}.yml'")
         if waiver.id in seen:
@@ -898,6 +1018,8 @@ def validate(root: Path, today: dt.date | None = None, strict_dates: bool = Fals
     load_waivers(report, strict_dates)
     check_conflicts(report)
     check_review_dates(report, strict_dates)
+    load_ledger(report)
+    check_ledger(report)
     report.problems.sort(key=lambda p: (p.severity, p.path, p.code, p.message))
     return report
 

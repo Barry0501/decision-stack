@@ -10,6 +10,9 @@ Với mọi PR, ADR được thêm hoặc sửa phải đã chốt:
   PROCESS_ADR_STATUS  dòng "- Trạng thái:" là "chấp nhận" hoặc "từ chối"
 ADR bị từ chối không được tính là ADR kèm theo.
 
+Với mọi PR, sổ cái chỉ được ghi thêm:
+  PROCESS_LEDGER      mục đã có trong ledger/ không được sửa, xoá hay đổi tên
+
 Việc bắt buộc đúng người duyệt do CODEOWNERS và branch protection đảm nhận.
 
   python tools/decisions_process.py --base origin/main --labels "low-layer-change"
@@ -91,6 +94,15 @@ def check_process(
         )
         for path, status in sorted(statuses.items())
         if status not in ("chấp nhận", "từ chối")
+    ]
+    problems += [
+        dv.Problem(
+            path,
+            "PROCESS_LEDGER",
+            "sổ cái chỉ ghi thêm: khôi phục mục này và ghi mục mới bằng tools/decisions_ledger.py",
+        )
+        for status, path in changes
+        if status != "A" and path.startswith(f"{dv.LEDGER_DIR}/")
     ]
     if not touched:
         return problems
