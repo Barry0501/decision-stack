@@ -127,6 +127,7 @@ pip install -r requirements.txt
 | `python tools/decisions_generate.py` | Sinh `generated/`; thêm `--check` để chỉ kiểm tra | `generated/` lỗi thời |
 | `python tools/decisions_classify.py` | Đối chiếu layer khai báo với rubric và tín hiệu máy đo | Thiếu người xác nhận layer |
 | `python tools/decisions_ledger.py record <ID> --reason "..."` | Ghi thêm một mục vào sổ cái | (là lệnh ghi) |
+| `python tools/decisions_query.py` | Tra cứu quyết định và rule, xem mục [Tra cứu](#tra-cứu) | Không chặn merge |
 | `python tools/decisions_eval.py` | Đo độ chính xác của phân loại layer; thêm `--llm` để đo cả Claude | Không chặn merge |
 | `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 và trạng thái ADR trong một PR | Thiếu ADR, label, hoặc ADR chưa chốt |
 | `python -m unittest discover -s tests` | Test của chính các công cụ | Test hỏng |
@@ -168,6 +169,34 @@ hay `effective-rules`.
 `scope` quyết định rule áp dụng cho module nào. Trong `decision-stack.yml`,
 mỗi module khai các lĩnh vực nó có. Rule có scope là một lĩnh vực (ví dụ `api`)
 áp dụng cho mọi module có lĩnh vực đó; `"*"` áp dụng cho tất cả.
+
+## Tra cứu
+
+`decisions_query.py` đọc thẳng file quyết định và sổ cái, không cần AI. Trong dự
+án đã cài, thêm `decision-stack/` trước đường dẫn.
+
+```bash
+python tools/decisions_query.py --module order-payment --modality MUST_NOT
+```
+
+| Muốn biết | Tham số |
+| --- | --- |
+| Rule áp dụng cho một module, rule nào đã bị ghi đè | `--module <tên>` |
+| Rule về một chủ đề, kể cả subject con | `--subject orders.payment` |
+| Lọc theo layer, loại yêu cầu, trạng thái | `--layer 1 4`, `--modality MUST`, `--status all` |
+| Tìm một cụm từ | `--text "giá sàn"` |
+| Một quyết định, mô tả và lịch sử | `SPEC-ORD-005` |
+| Rule tại một ngày | `--as-of 2026-12-27` |
+| Đưa sang công cụ khác | `--json` |
+
+Mặc định chỉ hiện quyết định `accepted`, trừ khi nêu đích danh ID. `--as-of` chỉ
+biết từ ngày mở sổ, không áp dụng thứ tự ưu tiên và waiver, và không dùng được
+với `--module`, `--text`, `--status`.
+
+Plugin có sẵn skill `query-decisions`, nhắc Claude query trước, không thấy mới
+grep, và không coi thứ chỉ có trong code là quy định. Claude tự nạp skill khi câu
+hỏi liên quan, nên đây là hướng dẫn chứ không ép buộc được. Muốn chắc hơn trong
+một dự án thì nhắc lại quy tắc này trong `CLAUDE.md` của dự án.
 
 ## Sổ cái
 

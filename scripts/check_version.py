@@ -18,7 +18,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = ".claude-plugin/plugin.json"
 # Những gì người dùng nhận được khi cài hoặc cập nhật.
-SHIPPED_DIRS = ("tools/", "schemas/", "templates/", "commands/")
+SHIPPED_DIRS = ("tools/", "schemas/", "templates/", "commands/", "skills/")
 SHIPPED_FILES = (
     ".claude/commands/review-decisions.md",
     "scripts/install.py",

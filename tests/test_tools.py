@@ -1,5 +1,7 @@
 import contextlib
+import datetime as dt
 import io
+import json
 import sys
 import unicodedata
 import unittest
@@ -16,6 +18,7 @@ import decisions_eval as de  # noqa: E402
 import decisions_generate as dg  # noqa: E402
 import decisions_ledger as dl  # noqa: E402
 import decisions_process as dp  # noqa: E402
+import decisions_query as dq  # noqa: E402
 import decisions_validate as dv  # noqa: E402
 from test_decisions_validate import TODAY, R, RepoCase  # noqa: E402
 
@@ -415,6 +418,72 @@ class LedgerTest(RepoCase):
         for status in ("M", "D"):
             problems = dp.check_process([(status, path)], set(), {}, dv.Config())
             self.assertEqual([p.code for p in problems], ["PROCESS_LEDGER"])
+
+
+class QueryTest(RepoCase):
+    def setUp(self):
+        super().setUp()
+        self.config(ledger=True)
+        self.decision("INV-001", date="2026-12-01")
+        self.decision("STD-API-001", date="2026-12-01", scope=["*"], body="Giá sàn.",
+                      rules=[R("STD-API-001.R1", "api.page.size", "VALUE", 50)])
+        self.decision("STD-API-002", date="2026-12-01", scope=["mobile"],
+                      rules=[R("STD-API-002.R1", "api.page.size", "VALUE", 20)])
+
+    def query(self, *args):
+        return quiet(dq.main, [*args, "--root", str(self.root), "--today", TODAY.isoformat()])
+
+    def rules(self, *args):
+        code, output = self.query(*args, "--json")
+        self.assertEqual(code, 0, output)
+        return {r["rule"]: r for r in json.loads(output[output.index("["):])}
+
+    def record(self):
+        quiet(dl.main, ["record", "--all", "--reason", "Mở sổ", "--by", "an",
+                        "--root", str(self.root), "--today", TODAY.isoformat()])
+
+    def test_filters(self):
+        self.record()
+        self.assertEqual(set(self.rules("--subject", "api")), {"STD-API-001.R1", "STD-API-002.R1"})
+        self.assertEqual(set(self.rules("--subject", "api.page.siz")), set())
+        self.assertEqual(set(self.rules("--layer", "1")), {"INV-001.R1"})
+        self.assertEqual(set(self.rules("--text", "GIÁ SÀN")), {"STD-API-001.R1"})
+        self.assertEqual(set(self.rules("STD-API-002.R1")), {"STD-API-002.R1"})
+
+    def test_module_applies_scope_and_precedence(self):
+        self.record()
+        orders = self.rules("--module", "orders", "--subject", "api")
+        self.assertEqual(orders["STD-API-001.R1"]["overridden_by"], "STD-API-002.R1")
+        billing = self.rules("--module", "billing", "--subject", "api")
+        self.assertEqual(set(billing), {"STD-API-001.R1"})
+        self.assertIsNone(billing["STD-API-001.R1"]["overridden_by"])
+
+    def test_draft_is_hidden_unless_asked(self):
+        self.decision("STD-API-003", status="draft", rules=[R("STD-API-003.R1", "api.sort", value="asc")])
+        self.assertNotIn("STD-API-003.R1", self.rules())
+        self.assertIn("STD-API-003.R1", self.rules("--status", "all"))
+        self.assertIn("STD-API-003.R1", self.rules("STD-API-003"))
+
+    def test_as_of_reads_the_ledger(self):
+        self.record()
+        self.decision("STD-API-001", date="2026-12-01", rules=[R("STD-API-001.R1", "api.page.size", "VALUE", 99)])
+        later = TODAY + dt.timedelta(days=5)
+        quiet(dl.main, ["record", "STD-API-001", "--reason", "Tăng cỡ trang", "--by", "an",
+                        "--root", str(self.root), "--today", later.isoformat()])
+        value = lambda day: self.rules("STD-API-001", "--as-of", day.isoformat())["STD-API-001.R1"]["value"]  # noqa: E731
+        self.assertEqual(value(TODAY), 50)
+        self.assertEqual(value(later), 99)
+        self.assertEqual(self.rules("--as-of", (TODAY - dt.timedelta(days=1)).isoformat()), {})
+        self.assertEqual(self.query("--as-of", TODAY.isoformat(), "--module", "orders")[0], 2)
+
+    def test_decision_view_and_unknown_names(self):
+        self.record()
+        code, output = self.query("STD-API-001")
+        self.assertEqual(code, 0)
+        for part in ("Giá sàn.", "Lịch sử:", "api.page.size"):
+            self.assertIn(part, output)
+        self.assertEqual(self.query("STD-API-999")[0], 2)
+        self.assertEqual(self.query("--module", "kho")[0], 2)
 
 
 if __name__ == "__main__":
