@@ -66,6 +66,7 @@ Sau đó, trong một session Claude Code ở dự án bất kỳ:
 | `/decision-stack:save` | Sau khi sửa quyết định: ghi sổ (hỏi xác nhận lý do), sinh lại `generated/`, kiểm tra |
 | `/decision-stack:update` | Cập nhật `tools/`, `schemas/`, `requirements*.txt`, mẫu ADR; giữ nguyên dữ liệu |
 | `/decision-stack:review-decisions` | Soát quyết định của dự án |
+| `/decision-stack:write-spec` | Viết hoặc viết lại spec một feature thành quyết định SPEC, theo template và checklist |
 
 Để nhận phiên bản plugin mới trước khi chạy `update`:
 
