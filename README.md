@@ -57,7 +57,7 @@ generated/                               sinh tự động, không sửa tay
 decision-stack.yml                       module, lĩnh vực, giới hạn
 subjects.yml                             danh mục subject dùng chung, chủ đề nhạy cảm
 tools/                                   các công cụ bên dưới
-CODEOWNERS                               ai duyệt phần nào
+CODEOWNERS                               người duyệt mọi thay đổi trong kho
 .claude/commands/review-decisions.md     lệnh soát bằng Claude Code
 ```
 
@@ -143,8 +143,7 @@ Một subject có thể khai thêm `values` để giới hạn giá trị của 
 
 Khi cần subject mới, tìm trong `generated/subjects.md` trước (trang này liệt kê
 mọi subject, rule đang dùng và các tên không nên dùng), rồi thêm vào
-`subjects.yml` trong cùng PR với quyết định. `subjects.yml` có CODEOWNERS riêng,
-nên việc thêm tên mới luôn qua một người duyệt.
+`subjects.yml` trong cùng PR với quyết định.
 
 ## Các quy tắc được cưỡng chế thế nào
 
@@ -178,7 +177,9 @@ Dòng trích dẫn `>` dùng để ghi nguồn gốc (ví dụ `> Tách từ SPE
 
 ### Sửa L1, L2 cần quy trình riêng (bước 2)
 
-- `CODEOWNERS` yêu cầu người duyệt cấp cao cho L1, L2, waiver, schema và công cụ.
+- `CODEOWNERS` khai một người duyệt chung (`@Barry0501`) cho mọi file trong kho,
+  không tách riêng người duyệt cho L1, L2, waiver, schema, công cụ hay
+  `subjects.yml`.
 - `decisions_process.py` chạy trong CI của PR: nếu PR đụng tới L1 hoặc L2 thì
   phải kèm một ADR `adr/ADR-NNNN-<tên>.md` nhắc tới ID của từng quyết định bị
   sửa, và PR phải mang label `low-layer-change`.
