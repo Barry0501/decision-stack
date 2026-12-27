@@ -116,6 +116,7 @@ pip install -r requirements.txt
 | `python tools/decisions_validate.py` | Cấu trúc, `depends_on`, waiver, xung đột | Có lỗi |
 | `python tools/decisions_generate.py` | Sinh `generated/`; thêm `--check` để chỉ kiểm tra | `generated/` lỗi thời |
 | `python tools/decisions_classify.py` | Đối chiếu layer khai báo với rubric và tín hiệu máy đo | Thiếu người xác nhận layer |
+| `python tools/decisions_eval.py` | Đo độ chính xác của phân loại layer; thêm `--llm` để đo cả Claude | Không chặn merge |
 | `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 và trạng thái ADR trong một PR | Thiếu ADR, label, hoặc ADR chưa chốt |
 | `python -m unittest discover -s tests` | Test của chính các công cụ | Test hỏng |
 
@@ -287,6 +288,25 @@ python tools/decisions_classify.py --llm --all
 
 Cần đăng nhập API trước (`ant auth login`, hoặc đặt `ANTHROPIC_API_KEY`). Trong
 CI, bước này chỉ chạy khi repo có secret `ANTHROPIC_API_KEY` và không chặn merge.
+
+### Đo độ chính xác của phân loại
+
+`decisions_eval.py` lấy mọi quyết định `accepted` có `layer_confirmed_by` làm bộ
+đánh giá, coi layer theo thư mục là đáp án, rồi báo tỷ lệ đúng của rubric,
+heuristic và LLM, kèm từng quyết định bị xếp sai, quá thấp hay quá cao.
+
+```bash
+python tools/decisions_eval.py --llm
+```
+
+Cách đọc kết quả:
+
+- Rubric do chính tác giả điền, và người xác nhận đã thấy nó, nên tỷ lệ của
+  rubric thường cao hơn thực tế. LLM không được cho biết layer lẫn rubric của
+  quyết định đang đo, và quyết định đó không nằm trong ví dụ mẫu.
+- Heuristic được tính đúng khi đáp án nằm trong các layer nó cho là hợp lý, nên
+  phải đọc cùng số layer trung bình: càng nhiều layer thì tỷ lệ càng ít nghĩa.
+- Cần vài chục quyết định, đủ cả 5 layer, thì tỷ lệ mới đáng tin.
 
 ### Soát bằng Claude Code, không cần API key
 

@@ -216,6 +216,48 @@ def llm_suggestion(d: dv.Decision, examples: list[dv.Decision], client, model: s
         return {"error": "kết quả không đúng định dạng"}
 
 
+def confirmed_decisions(report: dv.Report) -> list[dv.Decision]:
+    """Quyết định accepted có layer đã được người xác nhận, xếp theo ID."""
+    return sorted(
+        (
+            d
+            for d in report.index.values()
+            if d.status == "accepted"
+            and d.layer is not None
+            and str(d.meta.get("layer_confirmed_by") or "").strip()
+        ),
+        key=lambda d: d.id,
+    )
+
+
+def make_llm(report: dv.Report, model: str):
+    """Trả về hàm hỏi Claude cho từng quyết định, hoặc None nếu thiếu thư viện.
+
+    Quyết định đang được hỏi không bao giờ nằm trong ví dụ mẫu của chính nó.
+    """
+    try:
+        import anthropic
+    except ImportError:
+        print("--llm cần thư viện anthropic: pip install -r requirements-llm.txt", file=sys.stderr)
+        return None
+    client = anthropic.Anthropic()
+    confirmed = confirmed_decisions(report)
+
+    def llm(d: dv.Decision) -> dict:
+        examples = [e for e in confirmed if e is not d][:20]
+        return llm_suggestion(d, examples, client, model)
+
+    return llm
+
+
+def add_model_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--model",
+        default=os.environ.get("DECISIONS_LLM_MODEL", DEFAULT_MODEL),
+        help=f"model dùng cho --llm (mặc định {DEFAULT_MODEL})",
+    )
+
+
 def classify(report: dv.Report, d: dv.Decision, llm=None, with_git: bool = True) -> dict:
     """llm: hàm nhận Decision, trả về kết quả của llm_suggestion; None để bỏ qua."""
     declared = d.layer
@@ -291,11 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", nargs="+", metavar="ID", help="chỉ xét các quyết định này")
     parser.add_argument("--all", action="store_true", help="in cả quyết định không có cờ")
     parser.add_argument("--llm", action="store_true", help="hỏi thêm Claude (tín hiệu tham khảo)")
-    parser.add_argument(
-        "--model",
-        default=os.environ.get("DECISIONS_LLM_MODEL", DEFAULT_MODEL),
-        help=f"model dùng cho --llm (mặc định {DEFAULT_MODEL})",
-    )
+    add_model_argument(parser)
     args = parser.parse_args(argv)
     report = dv.load_or_exit(args)
     if report is None:
@@ -315,21 +353,9 @@ def main(argv: list[str] | None = None) -> int:
 
     llm = None
     if args.llm:
-        try:
-            import anthropic
-        except ImportError:
-            print("--llm cần thư viện anthropic: pip install -r requirements-llm.txt", file=sys.stderr)
+        llm = make_llm(report, args.model)
+        if llm is None:
             return 2
-        client = anthropic.Anthropic()
-        confirmed = [
-            d
-            for d in report.index.values()
-            if d.status == "accepted" and d.meta.get("layer_confirmed_by")
-        ]
-
-        def llm(d: dv.Decision) -> dict:
-            examples = sorted((e for e in confirmed if e is not d), key=lambda e: e.id)[:20]
-            return llm_suggestion(d, examples, client, args.model)
 
     results = [classify(report, d, llm) for d in decisions]
     shown = [r for r in results if args.all or r["verdict"] == "flag_for_human" or "advisories" in r]
