@@ -906,10 +906,21 @@ def _github_escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def _annotation_prefix() -> str:
+    """GitHub cần đường dẫn từ gốc repo, còn kho có thể nằm trong thư mục con."""
+    workspace = os.environ.get("GITHUB_WORKSPACE")
+    cwd = Path.cwd().resolve()
+    if not workspace or not cwd.is_relative_to(Path(workspace).resolve()):
+        return ""
+    relative = cwd.relative_to(Path(workspace).resolve()).as_posix()
+    return "" if relative == "." else f"{relative}/"
+
+
 def print_problems(problems: list[Problem], fmt: str) -> None:
+    prefix = _annotation_prefix()
     for p in problems:
         if fmt == "github":
-            print(f"::{p.severity} file={p.path},title={p.code}::{_github_escape(p.message)}")
+            print(f"::{p.severity} file={prefix}{p.path},title={p.code}::{_github_escape(p.message)}")
         else:
             note = "cảnh báo: " if p.severity == "warning" else ""
             print(f"{p.path}: [{p.code}] {note}{p.message}")

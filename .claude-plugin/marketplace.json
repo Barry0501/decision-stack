@@ -1,0 +1,12 @@
+{
+  "name": "decision-stack",
+  "description": "Kho quyết định phân cấp cho các dự án",
+  "owner": { "name": "Barry0501" },
+  "plugins": [
+    {
+      "name": "decision-stack",
+      "source": "./",
+      "description": "Kho quyết định phân cấp 5 layer, kiểm tra bằng CI."
+    }
+  ]
+}
