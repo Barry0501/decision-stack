@@ -86,8 +86,16 @@ python3 scripts/install.py <thư-mục-dự-án>
 
 File đã có ở gốc dự án (workflow, `.pre-commit-config.yaml`, mẫu PR) không bị
 ghi đè; hãy tự gộp từ `templates/`. `CODEOWNERS` và branch protection phải cấu
-hình tay. Khi phát hành thay đổi, tăng `version` trong
-`.claude-plugin/plugin.json`.
+hình tay. 
+### Đánh số phiên bản
+
+Khi còn ở `0.x`: thêm tính năng, hoặc đổi điều gì có thể làm CI của dự án đang
+dùng bị đỏ, thì tăng số giữa (`0.3.0` → `0.4.0`). Sửa lỗi hay sửa chữ thì tăng
+số cuối (`0.3.0` → `0.3.1`). Số nằm trong `.claude-plugin/plugin.json`.
+
+- CI chặn PR đổi nội dung được phát hành mà không tăng số
+  (`scripts/check_version.py`).
+- Sau khi merge vào `main`, workflow `release` tự gắn tag `v<version>`.
 
 ## Cấu trúc
 

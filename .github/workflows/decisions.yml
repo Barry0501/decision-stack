@@ -44,6 +44,12 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: python tools/decisions_process.py --base "origin/$BASE_REF"
 
+      - name: Đã tăng version chưa
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python scripts/check_version.py --base "origin/$BASE_REF"
+
       # Tín hiệu tham khảo, không chặn merge. Chỉ chạy khi repo có secret ANTHROPIC_API_KEY.
       - name: Gợi ý layer bằng LLM
         if: github.event_name == 'pull_request' && env.ANTHROPIC_API_KEY != ''
