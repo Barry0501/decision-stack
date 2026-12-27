@@ -4,6 +4,7 @@
   generated/precedence-graph.md        đồ thị depends_on theo layer
   generated/effective-rules/<module>.md  bộ quy tắc hiệu lực cuối cùng của từng module
   generated/subjects.md                tra cứu danh mục subject và rule đang dùng
+  generated/ledger.md                  lịch sử từng quyết định và rule, lấy từ sổ cái
 
   python tools/decisions_generate.py           ghi file
   python tools/decisions_generate.py --check   chỉ kiểm tra file đã cập nhật chưa (dùng trong CI)
@@ -173,6 +174,44 @@ def subjects_page(report: dv.Report) -> str:
     return "\n".join(out)
 
 
+def _rule_value(rule: dict | None) -> str:
+    if rule is None:
+        return "—"
+    value = f" `{rule['value']}`" if "value" in rule else ""
+    return f"`{rule['subject']}` {rule['modality']}{value}"
+
+
+def ledger_page(report: dv.Report) -> str:
+    entries = sorted(
+        (e for items in report.ledger.values() for e in items),
+        key=lambda e: (e["date"], e["decision"], e["seq"]),
+    )
+    out = [
+        HEADER + "# Sổ cái quyết định\n",
+        f"Nguồn: `{dv.LEDGER_DIR}/`. Sổ chỉ ghi thêm.\n",
+        "## Theo thời gian\n",
+        _table(
+            ["Ngày", "Quyết định", "Sự kiện", "Người", "Lý do"],
+            [[e["date"], f"`{e['decision']}` #{e['seq']}", e["event"], e["by"], e["reason"]] for e in entries],
+        ),
+        "## Lịch sử rule\n",
+    ]
+    rows = []
+    for decision_id in sorted(report.ledger):
+        before: dict[str, dict] = {}
+        for entry in report.ledger[decision_id]:
+            after = {r["id"]: r for r in entry["rules"]}
+            for rule_id in sorted(before.keys() | after.keys()):
+                if before.get(rule_id) != after.get(rule_id):
+                    rows.append(
+                        [f"`{rule_id}`", entry["date"], _rule_value(before.get(rule_id)), _rule_value(after.get(rule_id))]
+                    )
+            before = after
+    rows.sort(key=lambda row: row[0])
+    out.append(_table(["Rule", "Ngày", "Trước", "Sau"], rows) if rows else "Chưa có rule nào.\n")
+    return "\n".join(out)
+
+
 def render(report: dv.Report) -> dict[str, str]:
     files = {
         f"{GENERATED_DIR}/precedence-graph.md": precedence_graph(report),
@@ -181,6 +220,8 @@ def render(report: dv.Report) -> dict[str, str]:
         files[f"{GENERATED_DIR}/effective-rules/{module}.md"] = effective_rules(report, module)
     if report.subjects is not None:
         files[f"{GENERATED_DIR}/subjects.md"] = subjects_page(report)
+    if report.ledger:
+        files[f"{GENERATED_DIR}/ledger.md"] = ledger_page(report)
     return files
 
 

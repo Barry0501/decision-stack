@@ -1,5 +1,9 @@
 # Cấu hình dùng chung cho các công cụ trong tools/.
 
+# Sổ cái: mỗi lần đổi một quyết định đã accepted phải ghi thêm một mục vào
+# ledger/ (tools/decisions_ledger.py), và phải ghi ngày.
+ledger: true
+
 limits:
   # Giữ L1 thật ít. Vượt số này thì validator báo lỗi L1_LIMIT.
   max_l1_decisions: 12

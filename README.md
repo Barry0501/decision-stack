@@ -63,6 +63,7 @@ Sau đó, trong một session Claude Code ở dự án bất kỳ:
 | Lệnh | Việc làm |
 | --- | --- |
 | `/decision-stack:init` | Tạo thư mục `decision-stack/`, workflow, pre-commit và mẫu PR |
+| `/decision-stack:save` | Sau khi sửa quyết định: ghi sổ (hỏi xác nhận lý do), sinh lại `generated/`, kiểm tra |
 | `/decision-stack:update` | Cập nhật `tools/`, `schemas/`, `requirements*.txt`, mẫu ADR; giữ nguyên dữ liệu |
 | `/decision-stack:review-decisions` | Soát quyết định của dự án |
 
@@ -93,6 +94,7 @@ hình tay. Khi phát hành thay đổi, tăng `version` trong
 ```text
 decisions/L1-invariants/ ... L5-local/   quyết định, mỗi file một quyết định
 waivers/                                 ngoại lệ có thời hạn
+ledger/                                  sổ cái thay đổi, chỉ ghi thêm
 adr/                                     ADR, bắt buộc khi sửa L1 hoặc L2
 schemas/                                 JSON Schema của quyết định và waiver
 generated/                               sinh tự động, không sửa tay
@@ -116,6 +118,7 @@ pip install -r requirements.txt
 | `python tools/decisions_validate.py` | Cấu trúc, `depends_on`, waiver, xung đột | Có lỗi |
 | `python tools/decisions_generate.py` | Sinh `generated/`; thêm `--check` để chỉ kiểm tra | `generated/` lỗi thời |
 | `python tools/decisions_classify.py` | Đối chiếu layer khai báo với rubric và tín hiệu máy đo | Thiếu người xác nhận layer |
+| `python tools/decisions_ledger.py record <ID> --reason "..."` | Ghi thêm một mục vào sổ cái | (là lệnh ghi) |
 | `python tools/decisions_eval.py` | Đo độ chính xác của phân loại layer; thêm `--llm` để đo cả Claude | Không chặn merge |
 | `python tools/decisions_process.py --base origin/main` | Quy trình sửa L1, L2 và trạng thái ADR trong một PR | Thiếu ADR, label, hoặc ADR chưa chốt |
 | `python -m unittest discover -s tests` | Test của chính các công cụ | Test hỏng |
@@ -157,6 +160,47 @@ hay `effective-rules`.
 `scope` quyết định rule áp dụng cho module nào. Trong `decision-stack.yml`,
 mỗi module khai các lĩnh vực nó có. Rule có scope là một lĩnh vực (ví dụ `api`)
 áp dụng cho mọi module có lĩnh vực đó; `"*"` áp dụng cho tất cả.
+
+## Sổ cái
+
+File trong `decisions/` là bản hiện hành. `ledger/<ID>/NNNN.yml` ghi lại mỗi
+lần bản đó đổi: ngày, người, lý do, trạng thái, rule tại thời điểm ghi và mã băm
+của file. Bật bằng `ledger: true` trong `decision-stack.yml`.
+
+Sửa xong một quyết định thì ghi sổ rồi sinh lại:
+
+```bash
+python tools/decisions_ledger.py record SPEC-ORD-005 --reason "Cho phép thủ quỹ ghi nhận"
+```
+
+```bash
+python tools/decisions_generate.py
+```
+
+`generated/ledger.md` liệt kê các mục theo thời gian và giá trị trước, sau của
+từng rule.
+
+| Mã | Khi nào |
+| --- | --- |
+| `LEDGER_MISSING` | Quyết định `accepted`, `superseded` hoặc `deprecated` chưa có mục nào. `draft` không cần ghi |
+| `LEDGER_STALE` | File đã đổi so với mục mới nhất |
+| `LEDGER_ORPHAN` | File bị xoá mà sổ chưa ghi `removed` |
+| `DATE_MISSING` | Quyết định `accepted` thiếu `date`, hoặc waiver thiếu `approved_on` |
+| `PROCESS_LEDGER` | PR sửa, xoá hoặc đổi tên một mục đã có |
+
+Dự án đã có quyết định thì mở sổ một lần:
+
+```bash
+python tools/decisions_ledger.py record --all --reason "Mở sổ"
+```
+
+Dùng Claude Code thì không cần nhớ các lệnh trên: sửa xong gõ
+`/decision-stack:save`. Để `git commit` tự kiểm tra, cài hook một lần bằng
+`pip install pre-commit` rồi `pre-commit install`.
+
+Giới hạn: sổ chỉ biết lịch sử từ lúc mở; trước đó nằm trong git. `date` của mục
+lấy theo đồng hồ máy người ghi (`--today` để ghi ngày khác, không được sớm hơn
+mục trước). Waiver không có mục sổ riêng.
 
 ## Danh mục subject
 

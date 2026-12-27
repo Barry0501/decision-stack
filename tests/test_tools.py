@@ -14,6 +14,7 @@ sys.path.insert(0, str(REPO / "tests"))
 import decisions_classify as dc  # noqa: E402
 import decisions_eval as de  # noqa: E402
 import decisions_generate as dg  # noqa: E402
+import decisions_ledger as dl  # noqa: E402
 import decisions_process as dp  # noqa: E402
 import decisions_validate as dv  # noqa: E402
 from test_decisions_validate import TODAY, R, RepoCase  # noqa: E402
@@ -318,6 +319,102 @@ class EvalTest(RepoCase):
         code, output = quiet(de.main, ["--root", str(self.root), "--today", TODAY.isoformat()])
         self.assertEqual(code, 0)
         self.assertIn("không có gì để đo", output)
+
+
+class LedgerTest(RepoCase):
+    ID = "STD-API-001"
+
+    def setUp(self):
+        super().setUp()
+        self.config(ledger=True)
+        self.decision("INV-001", date="2026-12-01")
+        self.standard(50)
+
+    def standard(self, size, **meta):
+        meta.setdefault("date", "2026-12-01")
+        self.decision(self.ID, rules=[R(f"{self.ID}.R1", "api.page.size", "VALUE", size)], **meta)
+
+    def record(self, *ids, today=TODAY, reason="Lý do thay đổi"):
+        return quiet(
+            dl.main,
+            ["record", *(ids or ["--all"]), "--reason", reason, "--by", "an",
+             "--root", str(self.root), "--today", today.isoformat()],
+        )
+
+    def events(self, decision_id=ID):
+        return [e["event"] for e in self.report().ledger[decision_id]]
+
+    def test_missing_until_opened(self):
+        self.assertEqual(self.errors(), ["LEDGER_MISSING", "LEDGER_MISSING"])
+        self.assertEqual(self.record()[0], 0)
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.events(), ["opened"])
+        self.assertIn("sổ đã khớp", self.record(self.ID)[1].casefold())
+
+    def test_change_needs_a_new_entry_and_shows_in_history(self):
+        self.record()
+        self.standard(20)
+        self.assertEqual(self.errors(), ["LEDGER_STALE"])
+        self.assertEqual(self.record(self.ID)[0], 0)
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.events(), ["opened", "amended"])
+        page = dg.render(self.report())["generated/ledger.md"]
+        self.assertIn("`api.page.size` VALUE `50` | `api.page.size` VALUE `20`", page)
+
+    def test_confirmation_status_change_and_removal(self):
+        self.record()
+        self.standard(50, layer_confirmed_by="an")
+        self.record(self.ID)
+        self.standard(50, layer_confirmed_by="an", status="deprecated")
+        self.record(self.ID)
+        (self.root / "decisions/L3-standards" / f"{self.ID}-x.md").unlink()
+        self.assertEqual(self.errors(), ["LEDGER_ORPHAN"])
+        self.record(self.ID)
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.events(), ["opened", "confirmed", "deprecated", "removed"])
+
+    def test_draft_is_not_recorded(self):
+        self.standard(50, status="draft")
+        code, output = self.record(self.ID)
+        self.assertEqual(code, 2)
+        self.assertIn("draft", output)
+
+    def test_dates(self):
+        self.standard(50, date=None)
+        self.assertIn("DATE_MISSING", self.errors())
+        self.standard(50)
+        self.record()
+        self.standard(20)
+        code, output = self.record(self.ID, today=TODAY.replace(day=1))
+        self.assertEqual(code, 2)
+        self.assertIn("sớm hơn", output)
+
+    def test_waiver_needs_approval_date(self):
+        self.decision("LOC-ORD-001", date="2026-12-01",
+                      rules=[R("LOC-ORD-001.R1", "api.page.size", "VALUE", 10)])
+        self.waiver()
+        self.assertIn("DATE_MISSING", self.errors())
+        self.waiver(approved_on="2026-12-01")
+        self.assertNotIn("DATE_MISSING", self.errors())
+
+    def test_forged_or_broken_entries_are_rejected(self):
+        self.record()
+        entry = self.root / "ledger" / self.ID / "0001.yml"
+        entry.write_text(entry.read_text(encoding="utf-8").replace("value: 50", "value: 99"), encoding="utf-8")
+        self.assertEqual(self.errors(), ["LEDGER_STALE"])
+        entry.rename(entry.with_name("0002.yml"))
+        self.assertIn("LEDGER", self.errors())
+
+    def test_not_enforced_unless_enabled(self):
+        self.config()
+        self.assertEqual(self.errors(), [])
+
+    def test_existing_entries_are_append_only(self):
+        path = f"ledger/{self.ID}/0001.yml"
+        self.assertEqual(dp.check_process([("A", path)], set(), {}, dv.Config()), [])
+        for status in ("M", "D"):
+            problems = dp.check_process([(status, path)], set(), {}, dv.Config())
+            self.assertEqual([p.code for p in problems], ["PROCESS_LEDGER"])
 
 
 if __name__ == "__main__":
