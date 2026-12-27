@@ -7,9 +7,13 @@ Soát lại các quyết định trong kho này ở những chỗ mà công cụ
 
 Tham số người dùng đưa: $ARGUMENTS
 
+## Vị trí kho
+
+Nếu gốc dự án có thư mục `decision-stack/` chứa `decisions/`, đó là kho quyết định: mọi đường dẫn và lệnh bên dưới tính từ thư mục đó (chạy `cd decision-stack` trước, và thêm `--relative` vào `git diff`). Nếu không, kho nằm ở gốc dự án. README.md được nhắc bên dưới là README của framework, có thể không có trong dự án.
+
 ## Bối cảnh
 
-Repo này là kho quyết định 5 layer, layer thấp thắng khi xung đột. README.md mô tả mô hình; đọc nó nếu bạn chưa nắm. Các công cụ trong `tools/` đã kiểm tra được mọi thứ có cấu trúc: schema, `depends_on`, waiver, xung đột giữa hai rule cùng `subject`, subject ngoài danh mục. Việc của bạn là phần còn lại, tức những chỗ cần đọc hiểu:
+Kho này là kho quyết định 5 layer, layer thấp thắng khi xung đột. README.md của framework mô tả mô hình. Các công cụ trong `tools/` đã kiểm tra được mọi thứ có cấu trúc: schema, `depends_on`, waiver, xung đột giữa hai rule cùng `subject`, subject ngoài danh mục. Việc của bạn là phần còn lại, tức những chỗ cần đọc hiểu:
 
 1. **Layer có đúng không.** Công cụ chỉ đối chiếu layer khai báo với rubric do chính người viết điền. Nếu người viết trả lời rubric sai thì máy tin theo.
 2. **Mâu thuẫn nằm trong văn xuôi.** Hai quyết định nói ngược nhau ở phần mô tả mà không có rule có cấu trúc nào thể hiện điều đó, hoặc phần mô tả của một quyết định nói khác với chính rule của nó.

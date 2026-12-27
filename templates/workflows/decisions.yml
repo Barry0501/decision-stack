@@ -1,0 +1,54 @@
+name: decisions
+
+on:
+  pull_request:
+    # labeled/unlabeled: chạy lại khi label low-layer-change được gắn hoặc gỡ.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: decision-stack
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # cần lịch sử để so với nhánh gốc và đo tần suất thay đổi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: decision-stack/requirements.txt
+      - run: pip install -r requirements.txt
+
+      - name: Kiểm tra kho quyết định (cấu trúc, waiver, xung đột)
+        run: python tools/decisions_validate.py
+
+      - name: generated/ đã cập nhật
+        run: python tools/decisions_generate.py --check
+
+      - name: Đối chiếu layer
+        run: python tools/decisions_classify.py
+
+      - name: Quy trình sửa L1, L2
+        if: github.event_name == 'pull_request'
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python tools/decisions_process.py --base "origin/$BASE_REF"
+
+      # Tín hiệu tham khảo, không chặn merge. Chỉ chạy khi repo có secret ANTHROPIC_API_KEY.
+      - name: Gợi ý layer bằng LLM
+        if: github.event_name == 'pull_request' && env.ANTHROPIC_API_KEY != ''
+        continue-on-error: true
+        run: |
+          pip install -r requirements-llm.txt
+          python tools/decisions_classify.py --llm --all

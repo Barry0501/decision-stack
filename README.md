@@ -46,6 +46,48 @@ trong kho không kiểm tra cách chia bảy layer này.
 6. **Tái sử dụng.** Layer Domain, Interface và Cross-cutting có thể dùng lại
    giữa các module, ví dụ chuẩn lỗi, chuẩn phân quyền, chuẩn đặt tên API.
 
+## Cài vào dự án khác
+
+Kho này cũng là một plugin Claude Code. Cài plugin một lần:
+
+```bash
+claude plugin marketplace add Barry0501/decision-stack
+```
+
+```bash
+claude plugin install decision-stack@decision-stack
+```
+
+Sau đó, trong một session Claude Code ở dự án bất kỳ:
+
+| Lệnh | Việc làm |
+| --- | --- |
+| `/decision-stack:init` | Tạo thư mục `decision-stack/`, workflow, pre-commit và mẫu PR |
+| `/decision-stack:update` | Cập nhật `tools/`, `schemas/`, `requirements*.txt`, mẫu ADR; giữ nguyên dữ liệu |
+| `/decision-stack:review-decisions` | Soát quyết định của dự án |
+
+Để nhận phiên bản plugin mới trước khi chạy `update`:
+
+```bash
+claude plugin marketplace update decision-stack
+```
+
+```bash
+claude plugin update decision-stack@decision-stack
+```
+
+Không dùng Claude Code thì chạy thẳng script từ một bản clone của kho này (thêm
+`--update` để cập nhật):
+
+```bash
+python3 scripts/install.py <thư-mục-dự-án>
+```
+
+File đã có ở gốc dự án (workflow, `.pre-commit-config.yaml`, mẫu PR) không bị
+ghi đè; hãy tự gộp từ `templates/`. `CODEOWNERS` và branch protection phải cấu
+hình tay. Khi phát hành thay đổi, tăng `version` trong
+`.claude-plugin/plugin.json`.
+
 ## Cấu trúc
 
 ```text
